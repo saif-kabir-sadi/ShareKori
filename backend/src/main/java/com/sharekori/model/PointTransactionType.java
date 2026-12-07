@@ -1,0 +1,10 @@
+package com.sharekori.model;
+
+public enum PointTransactionType {
+	SIGNUP_BONUS,
+	RESOURCE_UPLOAD,
+	RESOURCE_UNLOCK_SPEND,
+	RESOURCE_UNLOCK_ROYALTY,
+	REQUEST_FULFILL_BONUS,
+	ADMIN_ADJUSTMENT
+}
