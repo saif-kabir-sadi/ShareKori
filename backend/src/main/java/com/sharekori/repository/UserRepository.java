@@ -1,8 +1,11 @@
 package com.sharekori.repository;
 
+import com.sharekori.model.AccountStatus;
 import com.sharekori.model.Role;
 import com.sharekori.model.User;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -21,6 +24,21 @@ public interface UserRepository extends JpaRepository<User, Long> {
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("SELECT u FROM User u WHERE u.id = :id")
 	Optional<User> findByIdForUpdate(@Param("id") Long id);
+
+	@Query("""
+			SELECT u FROM User u
+			WHERE u.id <> :currentUserId
+			  AND u.status <> :excludedStatus
+			  AND (:query IS NULL OR LOWER(u.username) LIKE LOWER(CONCAT('%', :query, '%'))
+			       OR LOWER(u.fullName) LIKE LOWER(CONCAT('%', :query, '%')))
+			ORDER BY u.createdAt DESC
+			""")
+	Page<User> discoverUsers(
+			@Param("currentUserId") Long currentUserId,
+			@Param("excludedStatus") AccountStatus excludedStatus,
+			@Param("query") String query,
+			Pageable pageable
+	);
 
 	boolean existsByUsernameIgnoreCase(String username);
 
