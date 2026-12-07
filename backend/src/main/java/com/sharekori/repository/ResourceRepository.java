@@ -10,6 +10,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -37,4 +39,18 @@ public interface ResourceRepository extends JpaRepository<Resource, Long> {
 
 	@EntityGraph(attributePaths = "uploader")
 	Page<Resource> findByUploaderIdAndStatusOrderByCreatedAtDesc(Long uploaderId, ResourceStatus status, Pageable pageable);
+
+	@EntityGraph(attributePaths = "uploader")
+	List<Resource> findByStatusOrderByCreatedAtDesc(ResourceStatus status, Pageable pageable);
+
+	@EntityGraph(attributePaths = "uploader")
+	List<Resource> findByStatusAndUploaderIdInOrderByCreatedAtDesc(
+			ResourceStatus status,
+			Collection<Long> uploaderIds,
+			Pageable pageable
+	);
+
+	long countByStatus(ResourceStatus status);
+
+	long countByStatusAndUploaderIdIn(ResourceStatus status, Collection<Long> uploaderIds);
 }

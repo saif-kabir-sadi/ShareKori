@@ -42,4 +42,8 @@ public interface NoteRequestRepository extends JpaRepository<NoteRequest, Long> 
 			Collection<Long> requesterIds,
 			Pageable pageable
 	);
+
+	long countByStatus(NoteRequestStatus status);
+
+	long countByStatusAndRequesterIdIn(NoteRequestStatus status, Collection<Long> requesterIds);
 }
