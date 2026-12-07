@@ -1,0 +1,37 @@
+package com.sharekori.repository;
+
+import com.sharekori.model.Resource;
+import com.sharekori.model.ResourceStatus;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+
+import java.util.Optional;
+
+@Repository
+public interface ResourceRepository extends JpaRepository<Resource, Long> {
+
+	@EntityGraph(attributePaths = "uploader")
+	@Query("""
+			SELECT r FROM Resource r
+			WHERE r.status = :status
+			  AND (:subject IS NULL OR LOWER(r.subject) = LOWER(:subject))
+			  AND (:query IS NULL OR LOWER(r.title) LIKE LOWER(CONCAT('%', :query, '%'))
+			       OR LOWER(COALESCE(r.description, '')) LIKE LOWER(CONCAT('%', :query, '%'))
+			       OR LOWER(COALESCE(r.tags, '')) LIKE LOWER(CONCAT('%', :query, '%')))
+			ORDER BY r.createdAt DESC
+			""")
+	Page<Resource> searchActiveResources(
+			@Param("status") ResourceStatus status,
+			@Param("subject") String subject,
+			@Param("query") String query,
+			Pageable pageable
+	);
+
+	@EntityGraph(attributePaths = "uploader")
+	Optional<Resource> findWithUploaderById(Long id);
+}

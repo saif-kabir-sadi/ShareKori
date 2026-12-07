@@ -1,0 +1,254 @@
+package com.sharekori.service.impl;
+
+import com.sharekori.dto.PageResponse;
+import com.sharekori.dto.ResourceDto;
+import com.sharekori.dto.ResourceUnlockResponse;
+import com.sharekori.exception.AppException;
+import com.sharekori.model.PointTransactionType;
+import com.sharekori.model.Resource;
+import com.sharekori.model.ResourceAccess;
+import com.sharekori.model.ResourceStatus;
+import com.sharekori.model.Role;
+import com.sharekori.model.User;
+import com.sharekori.repository.ResourceAccessRepository;
+import com.sharekori.repository.ResourceRepository;
+import com.sharekori.repository.UserRepository;
+import com.sharekori.security.SecurityUtils;
+import com.sharekori.service.FileStorageService;
+import com.sharekori.service.PointService;
+import com.sharekori.service.ResourceService;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.util.Collections;
+import java.util.List;
+import java.util.Set;
+
+@Service
+public class ResourceServiceImpl implements ResourceService {
+
+	private static final int UPLOAD_REWARD_POINTS = 20;
+	private static final int UNLOCK_ROYALTY_POINTS = 5;
+
+	private final ResourceRepository resourceRepository;
+	private final ResourceAccessRepository resourceAccessRepository;
+	private final UserRepository userRepository;
+	private final FileStorageService fileStorageService;
+	private final PointService pointService;
+
+	public ResourceServiceImpl(
+			ResourceRepository resourceRepository,
+			ResourceAccessRepository resourceAccessRepository,
+			UserRepository userRepository,
+			FileStorageService fileStorageService,
+			PointService pointService
+	) {
+		this.resourceRepository = resourceRepository;
+		this.resourceAccessRepository = resourceAccessRepository;
+		this.userRepository = userRepository;
+		this.fileStorageService = fileStorageService;
+		this.pointService = pointService;
+	}
+
+	@Override
+	@Transactional
+	public ResourceDto uploadResource(
+			MultipartFile file,
+			String title,
+			String description,
+			String subject,
+			String tags,
+			int pointCost
+	) {
+		if (title == null || title.trim().length() < 3 || title.trim().length() > 150) {
+			throw AppException.badRequest("Title must be between 3 and 150 characters");
+		}
+		if (subject == null || subject.trim().isEmpty() || subject.trim().length() > 80) {
+			throw AppException.badRequest("Subject is required and must not exceed 80 characters");
+		}
+		if (pointCost < 0 || pointCost > 500) {
+			throw AppException.badRequest("Point cost must be between 0 and 500");
+		}
+
+		User uploader = getAuthenticatedUser();
+		FileStorageService.StoredFile stored = fileStorageService.store(file);
+
+		Resource resource = new Resource();
+		resource.setUploader(uploader);
+		resource.setTitle(title.trim());
+		resource.setDescription(description != null && !description.isBlank() ? description.trim() : null);
+		resource.setSubject(subject.trim());
+		resource.setTags(tags != null && !tags.isBlank() ? tags.trim() : null);
+		resource.setFileName(stored.originalFileName());
+		resource.setStoredFileName(stored.storedFileName());
+		resource.setFileType(stored.contentType());
+		resource.setFileSize(stored.size());
+		resource.setPointCost(pointCost);
+		resource.setDownloadCount(0);
+		resource.setStatus(ResourceStatus.ACTIVE);
+
+		Resource saved = resourceRepository.save(resource);
+		pointService.recordTransaction(
+				uploader,
+				UPLOAD_REWARD_POINTS,
+				PointTransactionType.RESOURCE_UPLOAD,
+				saved.getId(),
+				"Uploaded resource: " + saved.getTitle()
+		);
+
+		return ResourceDto.from(saved, true);
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public PageResponse<ResourceDto> searchResources(String subject, String query, Pageable pageable) {
+		User currentUser = getAuthenticatedUser();
+		String cleanSubject = (subject != null && !subject.isBlank()) ? subject.trim() : null;
+		String cleanQuery = (query != null && !query.isBlank()) ? query.trim() : null;
+
+		Page<Resource> page = resourceRepository.searchActiveResources(
+				ResourceStatus.ACTIVE,
+				cleanSubject,
+				cleanQuery,
+				pageable
+		);
+
+		List<Long> resourceIds = page.getContent().stream().map(Resource::getId).toList();
+		Set<Long> unlockedIds = resourceIds.isEmpty()
+				? Collections.emptySet()
+				: resourceAccessRepository.findUnlockedResourceIds(currentUser.getId(), resourceIds);
+
+		Page<ResourceDto> dtoPage = page.map(r -> ResourceDto.from(r, isUnlockedFor(currentUser, r, unlockedIds)));
+		return PageResponse.from(dtoPage);
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public ResourceDto getResourceById(Long id) {
+		User currentUser = getAuthenticatedUser();
+		Resource resource = resourceRepository.findWithUploaderById(id)
+				.orElseThrow(() -> AppException.notFound("Resource not found"));
+
+		boolean isAdmin = currentUser.getRole() == Role.ADMIN;
+		boolean isOwner = resource.getUploader().getId().equals(currentUser.getId());
+		if (resource.getStatus() != ResourceStatus.ACTIVE && !isAdmin && !isOwner) {
+			throw AppException.notFound("Resource not found");
+		}
+
+		boolean unlocked = isOwner || isAdmin || resource.getPointCost() == 0
+				|| resourceAccessRepository.existsByUserIdAndResourceId(currentUser.getId(), resource.getId());
+		return ResourceDto.from(resource, unlocked);
+	}
+
+	@Override
+	@Transactional
+	public ResourceUnlockResponse unlockResource(Long id) {
+		User currentUser = getAuthenticatedUser();
+		Resource resource = resourceRepository.findWithUploaderById(id)
+				.orElseThrow(() -> AppException.notFound("Resource not found"));
+
+		if (resource.getStatus() != ResourceStatus.ACTIVE) {
+			throw AppException.badRequest("This resource is not available for unlocking");
+		}
+		if (resource.getUploader().getId().equals(currentUser.getId())) {
+			throw AppException.badRequest("You already own this resource");
+		}
+		if (resource.getPointCost() == 0) {
+			return new ResourceUnlockResponse(resource.getId(), 0, currentUser.getPoints(), true);
+		}
+		if (resourceAccessRepository.existsByUserIdAndResourceId(currentUser.getId(), resource.getId())) {
+			throw AppException.conflict("You have already unlocked this resource");
+		}
+
+		User buyer = userRepository.findByIdForUpdate(currentUser.getId())
+				.orElseThrow(() -> AppException.notFound("User not found"));
+
+		int cost = resource.getPointCost();
+		if (buyer.getPoints() < cost) {
+			throw AppException.badRequest("Insufficient points. Need " + cost + " points but you have " + buyer.getPoints());
+		}
+
+		pointService.recordTransaction(
+				buyer,
+				-cost,
+				PointTransactionType.RESOURCE_UNLOCK_SPEND,
+				resource.getId(),
+				"Unlocked resource: " + resource.getTitle()
+		);
+
+		resourceAccessRepository.save(new ResourceAccess(buyer, resource, cost));
+
+		User uploader = userRepository.findByIdForUpdate(resource.getUploader().getId())
+				.orElseThrow(() -> AppException.notFound("Uploader not found"));
+
+		pointService.recordTransaction(
+				uploader,
+				UNLOCK_ROYALTY_POINTS,
+				PointTransactionType.RESOURCE_UNLOCK_ROYALTY,
+				resource.getId(),
+				"Royalty earned from unlock of: " + resource.getTitle()
+		);
+
+		return new ResourceUnlockResponse(resource.getId(), cost, buyer.getPoints(), true);
+	}
+
+	@Override
+	@Transactional
+	public DownloadPayload downloadResource(Long id) {
+		User currentUser = getAuthenticatedUser();
+		Resource resource = resourceRepository.findWithUploaderById(id)
+				.orElseThrow(() -> AppException.notFound("Resource not found"));
+
+		boolean isAdmin = currentUser.getRole() == Role.ADMIN;
+		boolean isOwner = resource.getUploader().getId().equals(currentUser.getId());
+		if (resource.getStatus() != ResourceStatus.ACTIVE && !isAdmin) {
+			throw AppException.notFound("Resource not found");
+		}
+
+		boolean canDownload = isOwner || isAdmin || resource.getPointCost() == 0
+				|| resourceAccessRepository.existsByUserIdAndResourceId(currentUser.getId(), resource.getId());
+		if (!canDownload) {
+			throw AppException.forbidden("Please unlock this resource with points before downloading");
+		}
+
+		org.springframework.core.io.Resource file = fileStorageService.loadAsResource(resource.getStoredFileName());
+		resource.setDownloadCount(resource.getDownloadCount() + 1);
+		resourceRepository.save(resource);
+
+		return new DownloadPayload(file, resource.getFileName(), resource.getFileType());
+	}
+
+	@Override
+	@Transactional
+	public void deleteResource(Long id) {
+		User currentUser = getAuthenticatedUser();
+		Resource resource = resourceRepository.findWithUploaderById(id)
+				.orElseThrow(() -> AppException.notFound("Resource not found"));
+
+		boolean isAdmin = currentUser.getRole() == Role.ADMIN;
+		boolean isOwner = resource.getUploader().getId().equals(currentUser.getId());
+		if (!isOwner && !isAdmin) {
+			throw AppException.forbidden("You do not have permission to delete this resource");
+		}
+
+		resource.setStatus(ResourceStatus.DELETED);
+		resourceRepository.save(resource);
+		fileStorageService.deleteIfExists(resource.getStoredFileName());
+	}
+
+	private User getAuthenticatedUser() {
+		String username = SecurityUtils.currentUsername();
+		return userRepository.findByUsernameIgnoreCase(username)
+				.orElseThrow(() -> AppException.notFound("Authenticated user not found"));
+	}
+
+	private boolean isUnlockedFor(User user, Resource resource, Set<Long> unlockedIds) {
+		return resource.getUploader().getId().equals(user.getId())
+				|| user.getRole() == Role.ADMIN
+				|| resource.getPointCost() == 0
+				|| unlockedIds.contains(resource.getId());
+	}
+}

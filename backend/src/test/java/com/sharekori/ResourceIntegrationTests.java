@@ -1,0 +1,133 @@
+package com.sharekori;
+
+import com.sharekori.dto.RegisterRequest;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+import java.nio.charset.StandardCharsets;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class ResourceIntegrationTests {
+
+	@Autowired
+	private MockMvc mockMvc;
+
+	@Autowired
+	private ObjectMapper objectMapper;
+
+	@Test
+	void uploadUnlockDownloadAndDeleteFlowWorksAtomically() throws Exception {
+		String uploaderToken = registerAndGetToken("uploader1", "uploader1@example.com", "Uploader One");
+		String buyerToken = registerAndGetToken("buyer1", "buyer1@example.com", "Buyer One");
+
+		MockMultipartFile file = new MockMultipartFile(
+				"file",
+				"os-notes.pdf",
+				MediaType.APPLICATION_PDF_VALUE,
+				"Operating Systems Chapter 1 Notes".getBytes(StandardCharsets.UTF_8)
+		);
+
+		MvcResult uploadResult = mockMvc.perform(multipart("/api/resources")
+						.file(file)
+						.param("title", "OS Lecture 1 Notes")
+						.param("description", "Processes and Threads summary")
+						.param("subject", "Operating Systems")
+						.param("tags", "os,threads,cs")
+						.param("pointCost", "15")
+						.header("Authorization", "Bearer " + uploaderToken))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.data.title").value("OS Lecture 1 Notes"))
+				.andExpect(jsonPath("$.data.pointCost").value(15))
+				.andReturn();
+
+		long resourceId = objectMapper.readTree(uploadResult.getResponse().getContentAsString())
+				.path("data").path("id").asLong();
+
+		// Uploader earned +20 (50 + 20 = 70)
+		mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + uploaderToken))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.points").value(70));
+
+		// Buyer cannot download before unlocking
+		mockMvc.perform(get("/api/resources/" + resourceId + "/download")
+						.header("Authorization", "Bearer " + buyerToken))
+				.andExpect(status().isForbidden());
+
+		// Buyer unlocks resource (50 - 15 = 35)
+		mockMvc.perform(post("/api/resources/" + resourceId + "/unlock")
+						.header("Authorization", "Bearer " + buyerToken))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.pointsSpent").value(15))
+				.andExpect(jsonPath("$.data.remainingPoints").value(35))
+				.andExpect(jsonPath("$.data.unlocked").value(true));
+
+		// Duplicate unlock prevented
+		mockMvc.perform(post("/api/resources/" + resourceId + "/unlock")
+						.header("Authorization", "Bearer " + buyerToken))
+				.andExpect(status().isConflict());
+
+		// Uploader received +5 royalty (70 + 5 = 75)
+		mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + uploaderToken))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.points").value(75));
+
+		// Buyer can now download
+		MvcResult downloadResult = mockMvc.perform(get("/api/resources/" + resourceId + "/download")
+						.header("Authorization", "Bearer " + buyerToken))
+				.andExpect(status().isOk())
+				.andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("os-notes.pdf")))
+				.andReturn();
+
+		assertThat(downloadResult.getResponse().getContentAsString())
+				.isEqualTo("Operating Systems Chapter 1 Notes");
+
+		// Search returns unlockedByCurrentUser = true and downloadCount = 1
+		mockMvc.perform(get("/api/resources")
+						.param("q", "Lecture")
+						.header("Authorization", "Bearer " + buyerToken))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.items[0].unlockedByCurrentUser").value(true))
+				.andExpect(jsonPath("$.data.items[0].downloadCount").value(1));
+
+		// Non-owner cannot delete
+		mockMvc.perform(delete("/api/resources/" + resourceId)
+						.header("Authorization", "Bearer " + buyerToken))
+				.andExpect(status().isForbidden());
+
+		// Owner can delete
+		mockMvc.perform(delete("/api/resources/" + resourceId)
+						.header("Authorization", "Bearer " + uploaderToken))
+				.andExpect(status().isNoContent());
+	}
+
+	private String registerAndGetToken(String username, String email, String fullName) throws Exception {
+		RegisterRequest request = new RegisterRequest(username, email, "Secret123", fullName, null);
+		MvcResult result = mockMvc.perform(post("/api/auth/register")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(objectMapper.writeValueAsString(request)))
+				.andExpect(status().isCreated())
+				.andReturn();
+		JsonNode root = objectMapper.readTree(result.getResponse().getContentAsString());
+		return root.path("data").path("accessToken").asString();
+	}
+}
