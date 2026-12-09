@@ -40,6 +40,15 @@ public interface UserRepository extends JpaRepository<User, Long> {
 			Pageable pageable
 	);
 
+	@Query("""
+			SELECT u FROM User u
+			WHERE (:query IS NULL OR LOWER(u.username) LIKE LOWER(CONCAT('%', :query, '%'))
+			   OR LOWER(u.email) LIKE LOWER(CONCAT('%', :query, '%'))
+			   OR LOWER(u.fullName) LIKE LOWER(CONCAT('%', :query, '%')))
+			ORDER BY u.createdAt DESC
+			""")
+	Page<User> searchAllUsers(@Param("query") String query, Pageable pageable);
+
 	boolean existsByUsernameIgnoreCase(String username);
 
 	boolean existsByEmailIgnoreCase(String email);

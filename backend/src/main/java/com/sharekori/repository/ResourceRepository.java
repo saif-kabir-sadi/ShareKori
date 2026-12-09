@@ -53,4 +53,21 @@ public interface ResourceRepository extends JpaRepository<Resource, Long> {
 	long countByStatus(ResourceStatus status);
 
 	long countByStatusAndUploaderIdIn(ResourceStatus status, Collection<Long> uploaderIds);
+
+	@EntityGraph(attributePaths = "uploader")
+	@Query("""
+			SELECT r FROM Resource r
+			WHERE (:status IS NULL OR r.status = :status)
+			  AND (:query IS NULL OR LOWER(r.title) LIKE LOWER(CONCAT('%', :query, '%'))
+			       OR LOWER(r.subject) LIKE LOWER(CONCAT('%', :query, '%')))
+			ORDER BY r.createdAt DESC
+			""")
+	Page<Resource> findAdminResources(
+			@Param("status") ResourceStatus status,
+			@Param("query") String query,
+			Pageable pageable
+	);
+
+	@Query("SELECT COALESCE(SUM(r.downloadCount), 0) FROM Resource r")
+	long sumAllDownloads();
 }
