@@ -2,8 +2,10 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import AppShell from './components/AppShell';
 import { AdminRoute, ProtectedRoute } from './components/RouteGuards';
 import { AuthProvider } from './context/AuthContext';
+import ExploreResourcesPage from './pages/ExploreResourcesPage';
 import LoginPage from './pages/LoginPage';
 import PlaceholderPage from './pages/PlaceholderPage';
+import PointHistoryPage from './pages/PointHistoryPage';
 import RegisterPage from './pages/RegisterPage';
 import ShareResourcePage from './pages/ShareResourcePage';
 
@@ -26,15 +28,7 @@ export default function App() {
                   />
                 }
               />
-              <Route
-                path="/explore"
-                element={
-                  <PlaceholderPage
-                    title="Explore Notes"
-                    description="Search, unlock, and download community notes (coming in Step 7)."
-                  />
-                }
-              />
+              <Route path="/explore" element={<ExploreResourcesPage />} />
               <Route path="/share" element={<ShareResourcePage />} />
               <Route
                 path="/requests"
@@ -54,15 +48,7 @@ export default function App() {
                   />
                 }
               />
-              <Route
-                path="/points"
-                element={
-                  <PlaceholderPage
-                    title="Point History"
-                    description="View your complete point ledger (coming in Step 7)."
-                  />
-                }
-              />
+              <Route path="/points" element={<PointHistoryPage />} />
 
               <Route element={<AdminRoute />}>
                 <Route
