@@ -5,6 +5,7 @@ import { AuthProvider } from './context/AuthContext';
 import LoginPage from './pages/LoginPage';
 import PlaceholderPage from './pages/PlaceholderPage';
 import RegisterPage from './pages/RegisterPage';
+import ShareResourcePage from './pages/ShareResourcePage';
 
 export default function App() {
   return (
@@ -34,15 +35,7 @@ export default function App() {
                   />
                 }
               />
-              <Route
-                path="/share"
-                element={
-                  <PlaceholderPage
-                    title="Share Note"
-                    description="Drag-and-drop file uploader to earn +20 points (coming in Step 7)."
-                  />
-                }
-              />
+              <Route path="/share" element={<ShareResourcePage />} />
               <Route
                 path="/requests"
                 element={
