@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { Download, FileText, Flag, Lock, Trash2, Unlock } from 'lucide-react';
 import { formatFileSize } from './DragDropUploader';
 
@@ -36,7 +37,13 @@ export default function ResourceCard({
 
         <h3 className="text-base font-bold text-slate-900">{resource.title}</h3>
         <p className="mt-0.5 text-xs text-slate-500">
-          Shared by <span className="font-medium text-slate-700">@{resource.uploaderUsername}</span>
+          Shared by{' '}
+          <Link
+            to={`/users/${resource.uploaderId}`}
+            className="font-medium text-indigo-600 hover:underline"
+          >
+            @{resource.uploaderUsername}
+          </Link>
           {' · '}
           {new Date(resource.createdAt).toLocaleDateString()}
         </p>
