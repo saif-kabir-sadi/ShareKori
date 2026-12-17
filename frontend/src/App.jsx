@@ -3,7 +3,9 @@ import AppShell from './components/AppShell';
 import { AdminRoute, ProtectedRoute } from './components/RouteGuards';
 import { AuthProvider } from './context/AuthContext';
 import ExploreResourcesPage from './pages/ExploreResourcesPage';
+import FeedPage from './pages/FeedPage';
 import LoginPage from './pages/LoginPage';
+import NoteRequestsPage from './pages/NoteRequestsPage';
 import PlaceholderPage from './pages/PlaceholderPage';
 import PointHistoryPage from './pages/PointHistoryPage';
 import RegisterPage from './pages/RegisterPage';
@@ -19,26 +21,10 @@ export default function App() {
 
           <Route element={<ProtectedRoute />}>
             <Route element={<AppShell />}>
-              <Route
-                path="/"
-                element={
-                  <PlaceholderPage
-                    title="News Feed"
-                    description="Social feed of shared resources and note requests (coming in Step 8)."
-                  />
-                }
-              />
+              <Route path="/" element={<FeedPage />} />
               <Route path="/explore" element={<ExploreResourcesPage />} />
               <Route path="/share" element={<ShareResourcePage />} />
-              <Route
-                path="/requests"
-                element={
-                  <PlaceholderPage
-                    title="Note Requests"
-                    description="Post and fulfill note requests for bounty points (coming in Step 8)."
-                  />
-                }
-              />
+              <Route path="/requests" element={<NoteRequestsPage />} />
               <Route
                 path="/connections"
                 element={
