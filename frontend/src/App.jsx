@@ -2,12 +2,12 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import AppShell from './components/AppShell';
 import { AdminRoute, ProtectedRoute } from './components/RouteGuards';
 import { AuthProvider } from './context/AuthContext';
+import AdminDashboardPage from './pages/AdminDashboardPage';
 import ConnectionsPage from './pages/ConnectionsPage';
 import ExploreResourcesPage from './pages/ExploreResourcesPage';
 import FeedPage from './pages/FeedPage';
 import LoginPage from './pages/LoginPage';
 import NoteRequestsPage from './pages/NoteRequestsPage';
-import PlaceholderPage from './pages/PlaceholderPage';
 import PointHistoryPage from './pages/PointHistoryPage';
 import RegisterPage from './pages/RegisterPage';
 import ShareResourcePage from './pages/ShareResourcePage';
@@ -32,15 +32,7 @@ export default function App() {
               <Route path="/points" element={<PointHistoryPage />} />
 
               <Route element={<AdminRoute />}>
-                <Route
-                  path="/admin"
-                  element={
-                    <PlaceholderPage
-                      title="Admin Dashboard"
-                      description="Platform stats, reports, user warnings, and moderation (coming in Step 9)."
-                    />
-                  }
-                />
+                <Route path="/admin" element={<AdminDashboardPage />} />
               </Route>
             </Route>
           </Route>
