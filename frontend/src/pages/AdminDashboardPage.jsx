@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Download, Files, Flag, Users } from 'lucide-react';
+import { Download, Files, Flag, ShieldAlert, Users } from 'lucide-react';
 import { fetchAdminDashboardApi } from '../api/adminApi';
 import { getApiErrorMessage } from '../api/client';
 
 const numberFormat = new Intl.NumberFormat();
+const activityDateFormat = new Intl.DateTimeFormat(undefined, {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+});
 
 const metrics = [
   { key: 'totalUsers', label: 'Total Users', icon: Users, accent: 'bg-indigo-50 text-indigo-700' },
@@ -11,6 +15,46 @@ const metrics = [
   { key: 'pendingReports', label: 'Pending Reports', icon: Flag, accent: 'bg-amber-50 text-amber-800' },
   { key: 'totalDownloads', label: 'Total Downloads', icon: Download, accent: 'bg-emerald-50 text-emerald-700' },
 ];
+
+function RecentActivity({ items }) {
+  return (
+    <section aria-labelledby="admin-activity-heading" className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+      <h2 id="admin-activity-heading" className="px-5 py-4 text-base font-semibold text-slate-900">
+        Recent Activity
+      </h2>
+      {items.length === 0 ? (
+        <p className="border-t border-slate-100 px-5 py-6 text-sm text-slate-600">
+          No reports or warnings yet.
+        </p>
+      ) : (
+        <ul className="divide-y divide-slate-100 border-t border-slate-100">
+          {items.map(({ id, type, actorUsername, target, createdAt }) => {
+            const isReport = type === 'RESOURCE_REPORTED';
+            const Icon = isReport ? Flag : ShieldAlert;
+
+            return (
+              <li key={`${type}-${id}`} className="flex items-start gap-3 px-5 py-3.5">
+                <div aria-hidden="true" className={`shrink-0 rounded-lg p-2 ${isReport ? 'bg-amber-50 text-amber-800' : 'bg-rose-50 text-rose-700'}`}>
+                  <Icon className="h-4 w-4" />
+                </div>
+                <div className="min-w-0 flex-1 sm:flex sm:items-baseline sm:justify-between sm:gap-4">
+                  <p className="break-words text-sm text-slate-700">
+                    <span className="font-semibold text-slate-900">@{actorUsername}</span>
+                    {isReport ? ' reported ' : ' warned '}
+                    <span className="font-medium text-slate-900">{isReport ? target : `@${target}`}</span>
+                  </p>
+                  <time dateTime={createdAt} className="mt-1 block shrink-0 text-xs text-slate-600 sm:mt-0">
+                    {activityDateFormat.format(new Date(createdAt))}
+                  </time>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
 
 export default function AdminDashboardPage() {
   const [dashboard, setDashboard] = useState(null);
@@ -52,24 +96,27 @@ export default function AdminDashboardPage() {
           </button>
         </div>
       ) : dashboard ? (
-        <dl aria-label="Platform metrics" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-          {metrics.map(({ key, label, icon: Icon, accent }) => (
-            <div key={key} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5">
-              <div aria-hidden="true" className={`mb-3 inline-flex rounded-xl p-2.5 ${accent}`}>
-                <Icon className="h-5 w-5" />
-              </div>
-              <dt className="text-sm font-medium text-slate-600">{label}</dt>
-              <dd className="mt-1 break-words text-2xl font-bold tabular-nums text-slate-900 sm:text-3xl">
-                {numberFormat.format(dashboard[key])}
-              </dd>
-              {key === 'totalResources' && (
-                <dd className="mt-1 text-xs text-slate-600">
-                  {numberFormat.format(dashboard.activeResources)} active
+        <>
+          <dl aria-label="Platform metrics" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+            {metrics.map(({ key, label, icon: Icon, accent }) => (
+              <div key={key} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5">
+                <div aria-hidden="true" className={`mb-3 inline-flex rounded-xl p-2.5 ${accent}`}>
+                  <Icon className="h-5 w-5" />
+                </div>
+                <dt className="text-sm font-medium text-slate-600">{label}</dt>
+                <dd className="mt-1 break-words text-2xl font-bold tabular-nums text-slate-900 sm:text-3xl">
+                  {numberFormat.format(dashboard[key])}
                 </dd>
-              )}
-            </div>
-          ))}
-        </dl>
+                {key === 'totalResources' && (
+                  <dd className="mt-1 text-xs text-slate-600">
+                    {numberFormat.format(dashboard.activeResources)} active
+                  </dd>
+                )}
+              </div>
+            ))}
+          </dl>
+          <RecentActivity items={dashboard.recentActivity ?? []} />
+        </>
       ) : (
         <p role="status" className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-600">
           Loading dashboard…

@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -18,6 +19,9 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
 	boolean existsByReporterIdAndResourceIdAndStatus(Long reporterId, Long resourceId, ReportStatus status);
 
 	long countByStatus(ReportStatus status);
+
+	@EntityGraph(attributePaths = {"reporter", "resource"})
+	List<Report> findByOrderByCreatedAtDescIdDesc(Pageable pageable);
 
 	@EntityGraph(attributePaths = {"reporter", "resource", "resource.uploader"})
 	@Query("""

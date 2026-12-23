@@ -5,6 +5,7 @@ import com.sharekori.dto.LoginRequest;
 import com.sharekori.dto.RegisterRequest;
 import com.sharekori.dto.ResolveReportRequest;
 import com.sharekori.dto.UpdateUserStatusRequest;
+import com.sharekori.dto.WarnUserRequest;
 import com.sharekori.model.AccountStatus;
 import com.sharekori.model.ReportStatus;
 import com.sharekori.model.WarningSeverity;
@@ -22,6 +23,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
 
+import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -80,7 +82,14 @@ class AdminIntegrationTests {
 		mockMvc.perform(get("/api/admin/dashboard")
 						.header("Authorization", "Bearer " + adminToken))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.data.pendingReports").isNumber());
+				.andExpect(jsonPath("$.data.totalUsers").isNumber())
+				.andExpect(jsonPath("$.data.totalResources").isNumber())
+				.andExpect(jsonPath("$.data.activeResources").isNumber())
+				.andExpect(jsonPath("$.data.pendingReports").isNumber())
+				.andExpect(jsonPath("$.data.totalDownloads").isNumber())
+				.andExpect(jsonPath("$.data.recentActivity[0].type").value("RESOURCE_REPORTED"))
+				.andExpect(jsonPath("$.data.recentActivity[0].actorUsername").value("adm_reporter"))
+				.andExpect(jsonPath("$.data.recentActivity[0].target").value("Vulgar Notes"));
 
 		// Admin resolves report with one-click warn & hide
 		ResolveReportRequest resolveReq = new ResolveReportRequest(
@@ -107,6 +116,16 @@ class AdminIntegrationTests {
 		long warningId = objectMapper.readTree(warnRes.getResponse().getContentAsString())
 				.path("data").get(0).path("id").asLong();
 
+		mockMvc.perform(get("/api/admin/dashboard")
+						.header("Authorization", "Bearer " + adminToken))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.recentActivity[0].id").value((int) warningId))
+				.andExpect(jsonPath("$.data.recentActivity[0].type").value("USER_WARNED"))
+				.andExpect(jsonPath("$.data.recentActivity[0].actorUsername").value("admin"))
+				.andExpect(jsonPath("$.data.recentActivity[0].target").value("adm_uploader"))
+				.andExpect(jsonPath("$.data.recentActivity[0].createdAt").isString())
+				.andExpect(jsonPath("$.data.recentActivity[1].type").value("RESOURCE_REPORTED"));
+
 		mockMvc.perform(patch("/api/warnings/" + warningId + "/acknowledge")
 						.header("Authorization", "Bearer " + uploader.token()))
 				.andExpect(status().isOk())
@@ -124,6 +143,33 @@ class AdminIntegrationTests {
 		mockMvc.perform(get("/api/auth/me")
 						.header("Authorization", "Bearer " + uploader.token()))
 				.andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	void dashboardReturnsOnlyFiveLatestActivities() throws Exception {
+		UserSession user = register("overview_user", "overview_user@example.com", "Overview User");
+		String adminToken = loginAdmin();
+		WarnUserRequest warning = new WarnUserRequest(
+				"Dashboard activity check", WarningSeverity.LOW, null, false
+		);
+		long latestWarningId = 0;
+		for (int index = 0; index < 6; index++) {
+			MvcResult response = mockMvc.perform(post("/api/admin/users/" + user.id() + "/warn")
+							.header("Authorization", "Bearer " + adminToken)
+							.contentType(MediaType.APPLICATION_JSON)
+							.content(objectMapper.writeValueAsString(warning)))
+					.andExpect(status().isOk())
+					.andReturn();
+			latestWarningId = objectMapper.readTree(response.getResponse().getContentAsString())
+					.path("data").path("id").asLong();
+		}
+
+		mockMvc.perform(get("/api/admin/dashboard")
+						.header("Authorization", "Bearer " + adminToken))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.recentActivity", hasSize(5)))
+				.andExpect(jsonPath("$.data.recentActivity[0].id").value((int) latestWarningId))
+				.andExpect(jsonPath("$.data.recentActivity[0].target").value("overview_user"));
 	}
 
 	private String loginAdmin() throws Exception {

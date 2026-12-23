@@ -1,5 +1,6 @@
 package com.sharekori.service.impl;
 
+import com.sharekori.dto.AdminActivityDto;
 import com.sharekori.dto.AdminDashboardDto;
 import com.sharekori.dto.PageResponse;
 import com.sharekori.dto.ReportDto;
@@ -26,12 +27,19 @@ import com.sharekori.repository.WarningRepository;
 import com.sharekori.security.SecurityUtils;
 import com.sharekori.service.AdminService;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Comparator;
+import java.util.List;
+import java.util.stream.Stream;
+
 @Service
 public class AdminServiceImpl implements AdminService {
+
+	private static final int RECENT_ACTIVITY_LIMIT = 5;
 
 	private final UserRepository userRepository;
 	private final ResourceRepository resourceRepository;
@@ -58,8 +66,23 @@ public class AdminServiceImpl implements AdminService {
 				resourceRepository.countByStatus(ResourceStatus.ACTIVE),
 				resourceRepository.count(),
 				reportRepository.countByStatus(ReportStatus.PENDING),
-				resourceRepository.sumAllDownloads()
+				resourceRepository.sumAllDownloads(),
+				getRecentActivity()
 		);
+	}
+
+	private List<AdminActivityDto> getRecentActivity() {
+		Pageable latest = PageRequest.of(0, RECENT_ACTIVITY_LIMIT);
+		Stream<AdminActivityDto> reports = reportRepository.findByOrderByCreatedAtDescIdDesc(latest)
+				.stream().map(AdminActivityDto::from);
+		Stream<AdminActivityDto> warnings = warningRepository.findByOrderByCreatedAtDescIdDesc(latest)
+				.stream().map(AdminActivityDto::from);
+		return Stream.concat(reports, warnings)
+				.sorted(Comparator.comparing(AdminActivityDto::createdAt).reversed()
+						.thenComparing(AdminActivityDto::type)
+						.thenComparing(AdminActivityDto::id, Comparator.reverseOrder()))
+				.limit(RECENT_ACTIVITY_LIMIT)
+				.toList();
 	}
 
 	@Override
