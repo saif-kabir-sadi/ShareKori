@@ -26,6 +26,11 @@ export async function unlockResourceApi(resourceId) {
   return data.data;
 }
 
+export async function fetchResourceApi(resourceId) {
+  const { data } = await apiClient.get(`/resources/${resourceId}`);
+  return data.data;
+}
+
 export async function downloadResourceApi(resourceId, fallbackFileName = 'resource') {
   const response = await apiClient.get(`/resources/${resourceId}/download`, {
     responseType: 'blob',

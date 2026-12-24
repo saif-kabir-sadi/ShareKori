@@ -27,7 +27,7 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
 	@Query("""
 			SELECT r FROM Report r
 			WHERE (:status IS NULL OR r.status = :status)
-			ORDER BY r.createdAt DESC
+			ORDER BY r.createdAt DESC, r.id DESC
 			""")
 	Page<Report> findByOptionalStatus(@Param("status") ReportStatus status, Pageable pageable);
 

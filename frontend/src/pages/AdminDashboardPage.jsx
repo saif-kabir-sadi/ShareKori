@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Download, Files, Flag, ShieldAlert, Users } from 'lucide-react';
 import { fetchAdminDashboardApi } from '../api/adminApi';
 import { getApiErrorMessage } from '../api/client';
+import AdminReportsQueue from '../components/AdminReportsQueue';
 
 const numberFormat = new Intl.NumberFormat();
 const activityDateFormat = new Intl.DateTimeFormat(undefined, {
@@ -75,7 +76,7 @@ export default function AdminDashboardPage() {
     return () => controller.abort();
   }, [attempt]);
 
-  const retry = () => {
+  const refreshDashboard = () => {
     setError('');
     setAttempt((previous) => previous + 1);
   };
@@ -89,7 +90,7 @@ export default function AdminDashboardPage() {
           <p>{error}</p>
           <button
             type="button"
-            onClick={retry}
+            onClick={refreshDashboard}
             className="rounded-lg bg-white px-3 py-1.5 font-semibold ring-1 ring-rose-200 hover:bg-rose-100"
           >
             Retry
@@ -122,6 +123,7 @@ export default function AdminDashboardPage() {
           Loading dashboard…
         </p>
       )}
+      <AdminReportsQueue onDashboardChange={refreshDashboard} />
     </div>
   );
 }
