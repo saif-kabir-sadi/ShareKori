@@ -169,6 +169,54 @@ class AdminIntegrationTests {
 	}
 
 	@Test
+	void adminCanSearchWarnSuspendBanAndReactivateAnAccount() throws Exception {
+		UserSession user = register("managed_user", "managed_user@example.com", "Managed User");
+		String adminToken = loginAdmin();
+		String adminAuth = "Bearer " + adminToken;
+		String userAuth = "Bearer " + user.token();
+		String userPath = "/api/admin/users/" + user.id();
+		String credentials = objectMapper.writeValueAsString(new LoginRequest("managed_user", "Secret123"));
+
+		WarnUserRequest warning = new WarnUserRequest("Please use the appropriate subject", WarningSeverity.MEDIUM, null, false);
+		mockMvc.perform(post(userPath + "/warn")
+						.header("Authorization", adminAuth)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(objectMapper.writeValueAsString(warning)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.severity").value("MEDIUM"));
+		mockMvc.perform(get("/api/admin/users").param("q", "managed_user@example.com").param("size", "1")
+						.header("Authorization", adminAuth))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.totalElements").value(1))
+				.andExpect(jsonPath("$.data.items[0].warningCount").value(1))
+				.andExpect(jsonPath("$.data.items[0].points").value(50))
+				.andExpect(jsonPath("$.data.items[0].status").value("WARNED"));
+
+		for (AccountStatus restricted : List.of(AccountStatus.SUSPENDED, AccountStatus.BANNED)) {
+			mockMvc.perform(patch(userPath + "/status")
+							.header("Authorization", adminAuth)
+							.contentType(MediaType.APPLICATION_JSON)
+							.content(objectMapper.writeValueAsString(new UpdateUserStatusRequest(restricted))))
+					.andExpect(status().isOk())
+					.andExpect(jsonPath("$.data.status").value(restricted.name()));
+			mockMvc.perform(get("/api/auth/me").header("Authorization", userAuth))
+					.andExpect(status().isUnauthorized());
+			mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(credentials))
+					.andExpect(status().isForbidden());
+		}
+
+		mockMvc.perform(patch(userPath + "/status")
+						.header("Authorization", adminAuth)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(objectMapper.writeValueAsString(new UpdateUserStatusRequest(AccountStatus.ACTIVE))))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.status").value("ACTIVE"))
+				.andExpect(jsonPath("$.data.warningCount").value(1));
+		mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(credentials))
+				.andExpect(status().isOk());
+	}
+
+	@Test
 	void dashboardReturnsOnlyFiveLatestActivities() throws Exception {
 		UserSession user = register("overview_user", "overview_user@example.com", "Overview User");
 		String adminToken = loginAdmin();

@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Download, Files, Flag, ShieldAlert, Users } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { fetchAdminDashboardApi } from '../api/adminApi';
 import { getApiErrorMessage } from '../api/client';
 import AdminReportsQueue from '../components/AdminReportsQueue';
+import AdminUsersPanel from '../components/AdminUsersPanel';
 
 const numberFormat = new Intl.NumberFormat();
 const activityDateFormat = new Intl.DateTimeFormat(undefined, {
@@ -15,6 +17,11 @@ const metrics = [
   { key: 'totalResources', label: 'Total Resources', icon: Files, accent: 'bg-violet-50 text-violet-700' },
   { key: 'pendingReports', label: 'Pending Reports', icon: Flag, accent: 'bg-amber-50 text-amber-800' },
   { key: 'totalDownloads', label: 'Total Downloads', icon: Download, accent: 'bg-emerald-50 text-emerald-700' },
+];
+
+const sections = [
+  { id: 'overview', label: 'Overview', to: '/admin' },
+  { id: 'users', label: 'Users', to: '/admin?tab=users' },
 ];
 
 function RecentActivity({ items }) {
@@ -58,6 +65,8 @@ function RecentActivity({ items }) {
 }
 
 export default function AdminDashboardPage() {
+  const [searchParams] = useSearchParams();
+  const section = sections.find(({ id }) => id === searchParams.get('tab'))?.id ?? 'overview';
   const [dashboard, setDashboard] = useState(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -85,7 +94,23 @@ export default function AdminDashboardPage() {
     <div className="space-y-6">
       <h1 className="text-2xl font-bold tracking-tight text-slate-900">Admin Dashboard</h1>
 
-      {error ? (
+      <nav aria-label="Admin sections" className="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1.5">
+        {sections.map(({ id, label, to }) => (
+          <Link
+            key={id}
+            to={to}
+            aria-current={section === id ? 'page' : undefined}
+            className={`rounded-lg px-3.5 py-2 text-sm font-semibold ${
+              section === id ? 'bg-indigo-50 text-indigo-800' : 'text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            {label}
+          </Link>
+        ))}
+      </nav>
+
+      {section === 'users' && <AdminUsersPanel onDashboardChange={refreshDashboard} />}
+      {section === 'overview' && (error ? (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
           <p>{error}</p>
           <button
@@ -122,8 +147,8 @@ export default function AdminDashboardPage() {
         <p role="status" className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-600">
           Loading dashboard…
         </p>
-      )}
-      <AdminReportsQueue onDashboardChange={refreshDashboard} />
+      ))}
+      {section === 'overview' && <AdminReportsQueue onDashboardChange={refreshDashboard} />}
     </div>
   );
 }

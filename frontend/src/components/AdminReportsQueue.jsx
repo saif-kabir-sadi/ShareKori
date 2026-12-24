@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { fetchAdminReportsApi, resolveAdminReportApi } from '../api/adminApi';
 import { getApiErrorMessage } from '../api/client';
 import { downloadResourceApi, fetchResourceApi } from '../api/resourceApi';
+import useAdminPage from '../hooks/useAdminPage';
+import AdminListPagination from './AdminListPagination';
 
 const filters = [
   { value: 'PENDING', label: 'Pending' },
@@ -15,37 +17,13 @@ const reportDateFormat = new Intl.DateTimeFormat(undefined, {
 });
 
 export default function AdminReportsQueue({ onDashboardChange }) {
-  const [query, setQuery] = useState({ status: 'PENDING', page: 0 });
-  const [result, setResult] = useState(null);
+  const { query, setQuery, data, error, refresh: refreshQueue } = useAdminPage(
+    fetchAdminReportsApi, { status: 'PENDING', page: 0 }, 'Could not load reports',
+  );
   const [downloadingId, setDownloadingId] = useState(null);
   const [downloadError, setDownloadError] = useState(null);
   const [resolvingId, setResolvingId] = useState(null);
   const [reviewFeedback, setReviewFeedback] = useState(null);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    fetchAdminReportsApi(query, controller.signal)
-      .then((data) => {
-        if (controller.signal.aborted) return;
-        const lastPage = Math.max(0, data.totalPages - 1);
-        if (query.page > lastPage) {
-          setQuery((current) => current === query ? { ...query, page: lastPage } : current);
-          return;
-        }
-        setResult({ query, data });
-      })
-      .catch((error) => {
-        if (!controller.signal.aborted) {
-          setResult({ query, error: getApiErrorMessage(error, 'Could not load reports') });
-        }
-      });
-    return () => controller.abort();
-  }, [query]);
-
-  const currentResult = result?.query === query ? result : null;
-  const { data, error } = currentResult ?? {};
-
-  const refreshQueue = () => setQuery((current) => ({ ...current }));
 
   const resolveReport = async (report, warnAndHide) => {
     setResolvingId(report.id);
@@ -178,29 +156,7 @@ export default function AdminReportsQueue({ onDashboardChange }) {
               </li>
             ))}
           </ul>
-          {data.totalPages > 1 && (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 px-5 py-4 text-xs text-slate-600">
-              <p>Page {data.page + 1} of {data.totalPages} · {data.totalElements} reports</p>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  disabled={data.page === 0}
-                  onClick={() => setQuery({ ...query, page: data.page - 1 })}
-                  className="rounded-lg border border-slate-200 px-3 py-1.5 font-semibold hover:bg-slate-50 disabled:opacity-50"
-                >
-                  Previous
-                </button>
-                <button
-                  type="button"
-                  disabled={data.last}
-                  onClick={() => setQuery({ ...query, page: data.page + 1 })}
-                  className="rounded-lg border border-slate-200 px-3 py-1.5 font-semibold hover:bg-slate-50 disabled:opacity-50"
-                >
-                  Next
-                </button>
-              </div>
-            </div>
-          )}
+          <AdminListPagination data={data} label="reports" onPageChange={(page) => setQuery({ ...query, page })} />
         </>
       )}
     </section>

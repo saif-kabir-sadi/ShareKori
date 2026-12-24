@@ -16,3 +16,16 @@ export async function fetchAdminReportsApi({ status, page }, signal) {
 export async function resolveAdminReportApi(reportId, decision) {
   await apiClient.patch(`/admin/reports/${reportId}`, decision);
 }
+
+export async function fetchAdminUsersApi({ q, page }, signal) {
+  const { data } = await apiClient.get('/admin/users', { params: { q: q || undefined, page, size: 10 }, signal });
+  return data.data;
+}
+
+export async function updateAdminUserStatusApi(userId, status) {
+  await apiClient.patch(`/admin/users/${userId}/status`, { status });
+}
+
+export async function warnAdminUserApi(userId, reason, severity) {
+  await apiClient.post(`/admin/users/${userId}/warn`, { reason, severity, hideResource: false });
+}
