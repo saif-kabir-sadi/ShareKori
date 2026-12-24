@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
-  AlertTriangle,
   BookOpen,
   Coins,
   Compass,
@@ -16,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import WarningBanner from './WarningBanner';
 
 const navItems = [
   { to: '/', label: 'News Feed', icon: BookOpen, end: true },
@@ -29,21 +29,11 @@ const navItems = [
 export default function AppShell() {
   const { user, isAdmin, unacknowledgedWarnings, acknowledgeWarning, logout } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [ackingId, setAckingId] = useState(null);
   const navigate = useNavigate();
 
   const handleLogout = () => {
     logout();
     navigate('/login');
-  };
-
-  const handleAcknowledge = async (warningId) => {
-    try {
-      setAckingId(warningId);
-      await acknowledgeWarning(warningId);
-    } finally {
-      setAckingId(null);
-    }
   };
 
   return (
@@ -163,29 +153,11 @@ export default function AppShell() {
           {unacknowledgedWarnings.length > 0 && (
             <div className="space-y-2">
               {unacknowledgedWarnings.map((warning) => (
-                <div
+                <WarningBanner
                   key={warning.id}
-                  className="flex flex-col justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950 shadow-sm sm:flex-row sm:items-center"
-                >
-                  <div className="flex items-start gap-3">
-                    <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
-                    <div>
-                      <p className="text-sm font-semibold">
-                        Admin Warning ({warning.severity})
-                        {warning.resourceTitle ? ` — "${warning.resourceTitle}"` : ''}
-                      </p>
-                      <p className="mt-0.5 text-sm text-amber-900">{warning.reason}</p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={ackingId === warning.id}
-                    onClick={() => handleAcknowledge(warning.id)}
-                    className="shrink-0 rounded-lg bg-amber-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-amber-700 disabled:opacity-50"
-                  >
-                    {ackingId === warning.id ? 'Saving...' : 'Acknowledge'}
-                  </button>
-                </div>
+                  warning={warning}
+                  onAcknowledge={acknowledgeWarning}
+                />
               ))}
             </div>
           )}
