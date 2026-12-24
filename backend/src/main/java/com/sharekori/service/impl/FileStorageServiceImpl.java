@@ -3,6 +3,8 @@ package com.sharekori.service.impl;
 import com.sharekori.config.AppProperties;
 import com.sharekori.exception.AppException;
 import com.sharekori.service.FileStorageService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
 import org.springframework.stereotype.Service;
@@ -22,6 +24,8 @@ import java.util.UUID;
 
 @Service
 public class FileStorageServiceImpl implements FileStorageService {
+
+	private static final Logger log = LoggerFactory.getLogger(FileStorageServiceImpl.class);
 
 	private static final Set<String> ALLOWED_EXTENSIONS = Set.of(
 			"pdf", "doc", "docx", "ppt", "pptx", "txt", "md", "png", "jpg", "jpeg", "zip"
@@ -99,8 +103,8 @@ public class FileStorageServiceImpl implements FileStorageService {
 		}
 		try {
 			Files.deleteIfExists(resolveSafePath(storedFileName));
-		} catch (IOException ignored) {
-			// Best-effort cleanup
+		} catch (IOException ex) {
+			log.warn("Could not delete stored resource file {}", storedFileName, ex);
 		}
 	}
 

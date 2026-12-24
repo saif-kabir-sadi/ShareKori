@@ -4,11 +4,15 @@ import com.sharekori.dto.CreateReportRequest;
 import com.sharekori.dto.LoginRequest;
 import com.sharekori.dto.RegisterRequest;
 import com.sharekori.dto.ResolveReportRequest;
+import com.sharekori.dto.UpdateResourceStatusRequest;
 import com.sharekori.dto.UpdateUserStatusRequest;
 import com.sharekori.dto.WarnUserRequest;
 import com.sharekori.model.AccountStatus;
 import com.sharekori.model.ReportStatus;
+import com.sharekori.model.ResourceStatus;
 import com.sharekori.model.WarningSeverity;
+import com.sharekori.repository.ResourceRepository;
+import com.sharekori.service.FileStorageService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -22,16 +26,21 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 
 import static org.hamcrest.Matchers.hasSize;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
@@ -44,6 +53,12 @@ class AdminIntegrationTests {
 
 	@Autowired
 	private ObjectMapper objectMapper;
+
+	@Autowired
+	private ResourceRepository resourceRepository;
+
+	@Autowired
+	private FileStorageService fileStorageService;
 
 	@Test
 	void adminModerationWarnHideAndSuspendFlowWorks() throws Exception {
@@ -214,6 +229,85 @@ class AdminIntegrationTests {
 				.andExpect(jsonPath("$.data.warningCount").value(1));
 		mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(credentials))
 				.andExpect(status().isOk());
+	}
+
+	@Test
+	void adminCanRestoreHiddenResourcesButDeletionRemovesTheFileAndIsFinal() throws Exception {
+		UserSession owner = register("managed_owner", "managed_owner@example.com", "Managed Owner");
+		UserSession viewer = register("managed_reader", "managed_reader@example.com", "Managed Reader");
+		String adminAuth = "Bearer " + loginAdmin();
+		String viewerAuth = "Bearer " + viewer.token();
+		String title = "Resource Lifecycle Notes";
+		MockMultipartFile file = new MockMultipartFile(
+				"file", "lifecycle.txt", MediaType.TEXT_PLAIN_VALUE, "Notes".getBytes(StandardCharsets.UTF_8)
+		);
+		MvcResult upload = mockMvc.perform(multipart("/api/resources")
+						.file(file)
+						.param("title", title)
+						.param("subject", "Testing")
+						.param("pointCost", "0")
+						.header("Authorization", "Bearer " + owner.token()))
+				.andExpect(status().isCreated())
+				.andReturn();
+		long id = objectMapper.readTree(upload.getResponse().getContentAsString()).path("data").path("id").asLong();
+		String statusPath = "/api/admin/resources/" + id + "/status";
+		String downloadPath = "/api/resources/" + id + "/download";
+		String storedName = resourceRepository.findById(id).orElseThrow().getStoredFileName();
+		Path storedFile = fileStorageService.loadAsResource(storedName).getFile().toPath();
+
+		mockMvc.perform(patch(statusPath)
+						.header("Authorization", adminAuth)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(objectMapper.writeValueAsString(new UpdateResourceStatusRequest(ResourceStatus.HIDDEN))))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.status").value("HIDDEN"));
+		assertTrue(Files.exists(storedFile));
+		mockMvc.perform(get(downloadPath).header("Authorization", viewerAuth))
+				.andExpect(status().isNotFound());
+		mockMvc.perform(get("/api/admin/resources").param("q", title).param("status", "HIDDEN").param("size", "1")
+						.header("Authorization", adminAuth))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.totalElements").value(1))
+				.andExpect(jsonPath("$.data.items[0].fileName").value("lifecycle.txt"));
+
+		mockMvc.perform(patch(statusPath)
+						.header("Authorization", adminAuth)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(objectMapper.writeValueAsString(new UpdateResourceStatusRequest(ResourceStatus.ACTIVE))))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.status").value("ACTIVE"));
+		mockMvc.perform(get(downloadPath).header("Authorization", viewerAuth))
+				.andExpect(status().isOk())
+				.andExpect(content().string("Notes"));
+
+		for (int attempt = 0; attempt < 2; attempt++) {
+			mockMvc.perform(patch(statusPath)
+							.header("Authorization", adminAuth)
+							.contentType(MediaType.APPLICATION_JSON)
+							.content(objectMapper.writeValueAsString(new UpdateResourceStatusRequest(ResourceStatus.DELETED))))
+					.andExpect(status().isOk())
+					.andExpect(jsonPath("$.data.status").value("DELETED"));
+			assertFalse(Files.exists(storedFile));
+		}
+		for (ResourceStatus next : List.of(ResourceStatus.ACTIVE, ResourceStatus.HIDDEN)) {
+			mockMvc.perform(patch(statusPath)
+							.header("Authorization", adminAuth)
+							.contentType(MediaType.APPLICATION_JSON)
+							.content(objectMapper.writeValueAsString(new UpdateResourceStatusRequest(next))))
+					.andExpect(status().isConflict());
+		}
+		WarnUserRequest warning = new WarnUserRequest("Warning about the deleted resource", WarningSeverity.HIGH, id, true);
+		mockMvc.perform(post("/api/admin/users/" + owner.id() + "/warn")
+						.header("Authorization", adminAuth)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(objectMapper.writeValueAsString(warning)))
+				.andExpect(status().isOk());
+		mockMvc.perform(get("/api/admin/resources").param("q", title).param("status", "DELETED")
+						.header("Authorization", adminAuth))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.totalElements").value(1));
+		mockMvc.perform(get(downloadPath).header("Authorization", adminAuth))
+				.andExpect(status().isNotFound());
 	}
 
 	@Test

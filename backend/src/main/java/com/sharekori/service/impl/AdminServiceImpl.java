@@ -26,6 +26,7 @@ import com.sharekori.repository.UserRepository;
 import com.sharekori.repository.WarningRepository;
 import com.sharekori.security.SecurityUtils;
 import com.sharekori.service.AdminService;
+import com.sharekori.service.ResourceService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -45,17 +46,20 @@ public class AdminServiceImpl implements AdminService {
 	private final ResourceRepository resourceRepository;
 	private final ReportRepository reportRepository;
 	private final WarningRepository warningRepository;
+	private final ResourceService resourceService;
 
 	public AdminServiceImpl(
 			UserRepository userRepository,
 			ResourceRepository resourceRepository,
 			ReportRepository reportRepository,
-			WarningRepository warningRepository
+			WarningRepository warningRepository,
+			ResourceService resourceService
 	) {
 		this.userRepository = userRepository;
 		this.resourceRepository = resourceRepository;
 		this.reportRepository = reportRepository;
 		this.warningRepository = warningRepository;
+		this.resourceService = resourceService;
 	}
 
 	@Override
@@ -119,12 +123,9 @@ public class AdminServiceImpl implements AdminService {
 
 		Resource resource = null;
 		if (request.resourceId() != null) {
-			resource = resourceRepository.findWithUploaderById(request.resourceId())
-					.orElseThrow(() -> AppException.notFound("Resource not found"));
-			if (request.hideResource()) {
-				resource.setStatus(ResourceStatus.HIDDEN);
-				resourceRepository.save(resource);
-			}
+			resource = request.hideResource() ? hideIfActive(request.resourceId())
+					: resourceRepository.findWithUploaderById(request.resourceId())
+							.orElseThrow(() -> AppException.notFound("Resource not found"));
 		}
 
 		Warning warning = issueWarning(target, admin, resource, request.reason().trim(), request.severity());
@@ -143,10 +144,7 @@ public class AdminServiceImpl implements AdminService {
 	@Override
 	@Transactional
 	public ResourceDto updateResourceStatus(Long resourceId, UpdateResourceStatusRequest request) {
-		Resource resource = resourceRepository.findWithUploaderById(resourceId)
-				.orElseThrow(() -> AppException.notFound("Resource not found"));
-		resource.setStatus(request.status());
-		return ResourceDto.from(resourceRepository.save(resource), true);
+		return resourceService.updateResourceStatus(resourceId, request.status());
 	}
 
 	@Override
@@ -177,8 +175,8 @@ public class AdminServiceImpl implements AdminService {
 		report.setStatus(request.status());
 
 		Resource resource = report.getResource();
-		if (request.hideResource() && resource.getStatus() == ResourceStatus.ACTIVE) {
-			resource.setStatus(ResourceStatus.HIDDEN);
+		if (request.hideResource()) {
+			resource = hideIfActive(resource.getId());
 		}
 
 		if (request.warnUploader()) {
@@ -191,6 +189,15 @@ public class AdminServiceImpl implements AdminService {
 		}
 
 		return ReportDto.from(report);
+	}
+
+	private Resource hideIfActive(Long resourceId) {
+		Resource resource = resourceRepository.findByIdForUpdate(resourceId)
+				.orElseThrow(() -> AppException.notFound("Resource not found"));
+		if (resource.getStatus() == ResourceStatus.ACTIVE) {
+			resource.setStatus(ResourceStatus.HIDDEN);
+		}
+		return resource;
 	}
 
 	private Warning issueWarning(User target, User admin, Resource resource, String reason, WarningSeverity severity) {

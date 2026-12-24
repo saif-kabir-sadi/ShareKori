@@ -21,6 +21,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.Collections;
@@ -199,12 +201,11 @@ public class ResourceServiceImpl implements ResourceService {
 	@Transactional
 	public DownloadPayload downloadResource(Long id) {
 		User currentUser = getAuthenticatedUser();
-		Resource resource = resourceRepository.findWithUploaderById(id)
-				.orElseThrow(() -> AppException.notFound("Resource not found"));
+		Resource resource = findResourceForUpdate(id);
 
 		boolean isAdmin = currentUser.getRole() == Role.ADMIN;
 		boolean isOwner = resource.getUploader().getId().equals(currentUser.getId());
-		if (resource.getStatus() != ResourceStatus.ACTIVE && !isAdmin) {
+		if (resource.getStatus() == ResourceStatus.DELETED || (resource.getStatus() == ResourceStatus.HIDDEN && !isAdmin)) {
 			throw AppException.notFound("Resource not found");
 		}
 
@@ -216,17 +217,33 @@ public class ResourceServiceImpl implements ResourceService {
 
 		org.springframework.core.io.Resource file = fileStorageService.loadAsResource(resource.getStoredFileName());
 		resource.setDownloadCount(resource.getDownloadCount() + 1);
-		resourceRepository.save(resource);
 
 		return new DownloadPayload(file, resource.getFileName(), resource.getFileType());
 	}
 
 	@Override
 	@Transactional
+	public ResourceDto updateResourceStatus(Long id, ResourceStatus status) {
+		Resource resource = findResourceForUpdate(id);
+		if (status == ResourceStatus.DELETED) {
+			markDeleted(resource);
+		} else {
+			if (resource.getStatus() == ResourceStatus.DELETED) {
+				throw AppException.conflict("Deleted resources cannot be restored or hidden");
+			}
+			if (resource.getStatus() == ResourceStatus.HIDDEN && status == ResourceStatus.ACTIVE) {
+				fileStorageService.loadAsResource(resource.getStoredFileName());
+			}
+			resource.setStatus(status);
+		}
+		return ResourceDto.from(resource, true);
+	}
+
+	@Override
+	@Transactional
 	public void deleteResource(Long id) {
 		User currentUser = getAuthenticatedUser();
-		Resource resource = resourceRepository.findWithUploaderById(id)
-				.orElseThrow(() -> AppException.notFound("Resource not found"));
+		Resource resource = findResourceForUpdate(id);
 
 		boolean isAdmin = currentUser.getRole() == Role.ADMIN;
 		boolean isOwner = resource.getUploader().getId().equals(currentUser.getId());
@@ -234,9 +251,23 @@ public class ResourceServiceImpl implements ResourceService {
 			throw AppException.forbidden("You do not have permission to delete this resource");
 		}
 
+		markDeleted(resource);
+	}
+
+	private void markDeleted(Resource resource) {
 		resource.setStatus(ResourceStatus.DELETED);
-		resourceRepository.save(resource);
-		fileStorageService.deleteIfExists(resource.getStoredFileName());
+		String storedFileName = resource.getStoredFileName();
+		TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+			@Override
+			public void afterCommit() {
+				fileStorageService.deleteIfExists(storedFileName);
+			}
+		});
+	}
+
+	private Resource findResourceForUpdate(Long id) {
+		return resourceRepository.findByIdForUpdate(id)
+				.orElseThrow(() -> AppException.notFound("Resource not found"));
 	}
 
 	private User getAuthenticatedUser() {
