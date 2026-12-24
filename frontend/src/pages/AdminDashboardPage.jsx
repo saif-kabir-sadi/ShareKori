@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { fetchAdminDashboardApi } from '../api/adminApi';
 import { getApiErrorMessage } from '../api/client';
 import AdminReportsQueue from '../components/AdminReportsQueue';
+import AdminResourcesPanel from '../components/AdminResourcesPanel';
 import AdminUsersPanel from '../components/AdminUsersPanel';
 
 const numberFormat = new Intl.NumberFormat();
@@ -22,6 +23,7 @@ const metrics = [
 const sections = [
   { id: 'overview', label: 'Overview', to: '/admin' },
   { id: 'users', label: 'Users', to: '/admin?tab=users' },
+  { id: 'resources', label: 'Resources', to: '/admin?tab=resources' },
 ];
 
 function RecentActivity({ items }) {
@@ -110,6 +112,7 @@ export default function AdminDashboardPage() {
       </nav>
 
       {section === 'users' && <AdminUsersPanel onDashboardChange={refreshDashboard} />}
+      {section === 'resources' && <AdminResourcesPanel onDashboardChange={refreshDashboard} />}
       {section === 'overview' && (error ? (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
           <p>{error}</p>

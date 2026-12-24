@@ -29,3 +29,15 @@ export async function updateAdminUserStatusApi(userId, status) {
 export async function warnAdminUserApi(userId, reason, severity) {
   await apiClient.post(`/admin/users/${userId}/warn`, { reason, severity, hideResource: false });
 }
+
+export async function fetchAdminResourcesApi({ q, status, page }, signal) {
+  const { data } = await apiClient.get('/admin/resources', {
+    params: { q: q || undefined, status: status || undefined, page, size: 10 },
+    signal,
+  });
+  return data.data;
+}
+
+export async function updateAdminResourceStatusApi(resourceId, status) {
+  await apiClient.patch(`/admin/resources/${resourceId}/status`, { status });
+}
