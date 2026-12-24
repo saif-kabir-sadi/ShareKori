@@ -164,16 +164,21 @@ public class AdminServiceImpl implements AdminService {
 			throw AppException.badRequest("Report must be resolved as REVIEWED or DISMISSED");
 		}
 
-		Report report = reportRepository.findWithDetailsById(reportId)
+		Report report = reportRepository.findByIdForUpdate(reportId)
 				.orElseThrow(() -> AppException.notFound("Report not found"));
 
+		if (report.getStatus() == request.status()) {
+			return ReportDto.from(report);
+		}
+		if (report.getStatus() != ReportStatus.PENDING) {
+			throw AppException.conflict("This report has already been resolved");
+		}
+
 		report.setStatus(request.status());
-		Report savedReport = reportRepository.save(report);
 
 		Resource resource = report.getResource();
-		if (request.hideResource()) {
+		if (request.hideResource() && resource.getStatus() == ResourceStatus.ACTIVE) {
 			resource.setStatus(ResourceStatus.HIDDEN);
-			resourceRepository.save(resource);
 		}
 
 		if (request.warnUploader()) {
@@ -181,10 +186,11 @@ public class AdminServiceImpl implements AdminService {
 					? request.warningReason().trim()
 					: "Your uploaded resource \"" + resource.getTitle() + "\" violated community guidelines: " + report.getReason();
 			WarningSeverity severity = request.severity() != null ? request.severity() : WarningSeverity.HIGH;
-			issueWarning(resource.getUploader(), admin, resource, reason, severity);
+			String boundedReason = reason.length() <= 500 ? reason : report.getReason();
+			issueWarning(resource.getUploader(), admin, resource, boundedReason, severity);
 		}
 
-		return ReportDto.from(savedReport);
+		return ReportDto.from(report);
 	}
 
 	private Warning issueWarning(User target, User admin, Resource resource, String reason, WarningSeverity severity) {

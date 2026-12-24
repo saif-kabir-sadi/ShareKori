@@ -12,3 +12,7 @@ export async function fetchAdminReportsApi({ status, page }, signal) {
   });
   return data.data;
 }
+
+export async function resolveAdminReportApi(reportId, decision) {
+  await apiClient.patch(`/admin/reports/${reportId}`, decision);
+}

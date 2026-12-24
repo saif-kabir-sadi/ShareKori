@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { fetchAdminReportsApi } from '../api/adminApi';
+import { fetchAdminReportsApi, resolveAdminReportApi } from '../api/adminApi';
 import { getApiErrorMessage } from '../api/client';
 import { downloadResourceApi, fetchResourceApi } from '../api/resourceApi';
 
@@ -19,6 +19,8 @@ export default function AdminReportsQueue({ onDashboardChange }) {
   const [result, setResult] = useState(null);
   const [downloadingId, setDownloadingId] = useState(null);
   const [downloadError, setDownloadError] = useState(null);
+  const [resolvingId, setResolvingId] = useState(null);
+  const [reviewFeedback, setReviewFeedback] = useState(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -42,6 +44,31 @@ export default function AdminReportsQueue({ onDashboardChange }) {
 
   const currentResult = result?.query === query ? result : null;
   const { data, error } = currentResult ?? {};
+
+  const refreshQueue = () => setQuery((current) => ({ ...current }));
+
+  const resolveReport = async (report, warnAndHide) => {
+    setResolvingId(report.id);
+    setReviewFeedback(null);
+    try {
+      await resolveAdminReportApi(report.id, {
+        status: warnAndHide ? 'REVIEWED' : 'DISMISSED',
+        warnUploader: warnAndHide,
+        hideResource: warnAndHide,
+      });
+      setReviewFeedback({ message: warnAndHide ? 'Report marked reviewed.' : 'Report dismissed.' });
+      refreshQueue();
+      onDashboardChange();
+    } catch (error) {
+      if (error.response?.status === 409) {
+        refreshQueue();
+        onDashboardChange();
+      }
+      setReviewFeedback({ error: true, message: getApiErrorMessage(error, 'Could not update report') });
+    } finally {
+      setResolvingId(null);
+    }
+  };
 
   const download = async (report) => {
     setDownloadingId(report.id);
@@ -78,10 +105,20 @@ export default function AdminReportsQueue({ onDashboardChange }) {
         </div>
       </div>
 
+      {reviewFeedback && (
+        <p
+          role={reviewFeedback.error ? 'alert' : 'status'}
+          className={`border-b border-slate-100 px-5 py-3 text-sm ${
+            reviewFeedback.error ? 'text-rose-800' : 'text-emerald-800'
+          }`}
+        >
+          {reviewFeedback.message}
+        </p>
+      )}
       {error ? (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 text-sm text-rose-800">
           <p>{error}</p>
-          <button type="button" onClick={() => setQuery({ ...query })} className="font-semibold underline">
+          <button type="button" onClick={refreshQueue} className="font-semibold underline">
             Retry
           </button>
         </div>
@@ -113,6 +150,27 @@ export default function AdminReportsQueue({ onDashboardChange }) {
                   >
                     {downloadingId === report.id ? 'Downloading…' : 'Download resource'}
                   </button>
+                  {report.status === 'PENDING' && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={resolvingId !== null}
+                        onClick={() => resolveReport(report, true)}
+                        className="rounded-lg bg-rose-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-800 disabled:opacity-50"
+                      >
+                        Warn Uploader &amp; Hide Resource
+                      </button>
+                      <button
+                        type="button"
+                        disabled={resolvingId !== null}
+                        onClick={() => resolveReport(report, false)}
+                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                      >
+                        Dismiss
+                      </button>
+                      {resolvingId === report.id && <span role="status" className="text-xs text-slate-600">Saving…</span>}
+                    </>
+                  )}
                 </div>
                 {downloadError?.id === report.id && (
                   <p role="alert" className="mt-2 text-xs text-rose-800">{downloadError.message}</p>

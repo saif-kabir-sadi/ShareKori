@@ -22,6 +22,9 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
 
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -99,17 +102,37 @@ class AdminIntegrationTests {
 				WarningSeverity.HIGH,
 				"Do not share vulgar materials"
 		);
-		mockMvc.perform(patch("/api/admin/reports/" + reportId)
+		String resolution = objectMapper.writeValueAsString(resolveReq);
+		Callable<MvcResult> review = () -> mockMvc.perform(patch("/api/admin/reports/" + reportId)
 						.contentType(MediaType.APPLICATION_JSON)
-						.content(objectMapper.writeValueAsString(resolveReq))
+						.content(resolution)
 						.header("Authorization", "Bearer " + adminToken))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.data.status").value("REVIEWED"));
+				.andExpect(jsonPath("$.data.status").value("REVIEWED"))
+				.andReturn();
+		try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+			for (var result : executor.invokeAll(List.of(review, review))) {
+				result.get();
+			}
+		}
+
+		ResolveReportRequest dismiss = new ResolveReportRequest(ReportStatus.DISMISSED, false, false, null, null);
+		mockMvc.perform(patch("/api/admin/reports/" + reportId)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(objectMapper.writeValueAsString(dismiss))
+						.header("Authorization", "Bearer " + adminToken))
+				.andExpect(status().isConflict());
+
+		mockMvc.perform(get("/api/resources").param("q", "Vulgar Notes")
+						.header("Authorization", "Bearer " + reporter.token()))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.items", hasSize(0)));
 
 		// Uploader sees warning and acknowledges it
 		MvcResult warnRes = mockMvc.perform(get("/api/warnings/me")
 						.header("Authorization", "Bearer " + uploader.token()))
 				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data", hasSize(1)))
 				.andExpect(jsonPath("$.data[0].reason").value("Do not share vulgar materials"))
 				.andExpect(jsonPath("$.data[0].acknowledged").value(false))
 				.andReturn();

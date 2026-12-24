@@ -2,10 +2,12 @@ package com.sharekori.repository;
 
 import com.sharekori.model.Report;
 import com.sharekori.model.ReportStatus;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -31,6 +33,7 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
 			""")
 	Page<Report> findByOptionalStatus(@Param("status") ReportStatus status, Pageable pageable);
 
-	@EntityGraph(attributePaths = {"reporter", "resource", "resource.uploader"})
-	Optional<Report> findWithDetailsById(Long id);
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("SELECT r FROM Report r WHERE r.id = :id")
+	Optional<Report> findByIdForUpdate(@Param("id") Long id);
 }
