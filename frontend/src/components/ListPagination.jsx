@@ -1,4 +1,4 @@
-export default function AdminListPagination({ data, label, onPageChange }) {
+export default function ListPagination({ data, label, onPageChange }) {
   if (data.totalPages < 2) return null;
 
   return (

@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { fetchAdminReportsApi, resolveAdminReportApi } from '../api/adminApi';
 import { getApiErrorMessage } from '../api/client';
 import { downloadResourceApi, fetchResourceApi } from '../api/resourceApi';
-import useAdminPage from '../hooks/useAdminPage';
-import AdminListPagination from './AdminListPagination';
+import usePagedQuery from '../hooks/usePagedQuery';
+import ListPagination from './ListPagination';
 
 const filters = [
   { value: 'PENDING', label: 'Pending' },
@@ -17,7 +17,7 @@ const reportDateFormat = new Intl.DateTimeFormat(undefined, {
 });
 
 export default function AdminReportsQueue({ onDashboardChange }) {
-  const { query, setQuery, data, error, refresh: refreshQueue } = useAdminPage(
+  const { query, setQuery, data, error, refresh: refreshQueue } = usePagedQuery(
     fetchAdminReportsApi, { status: 'PENDING', page: 0 }, 'Could not load reports',
   );
   const [downloadingId, setDownloadingId] = useState(null);
@@ -156,7 +156,7 @@ export default function AdminReportsQueue({ onDashboardChange }) {
               </li>
             ))}
           </ul>
-          <AdminListPagination data={data} label="reports" onPageChange={(page) => setQuery({ ...query, page })} />
+          <ListPagination data={data} label="reports" onPageChange={(page) => setQuery({ ...query, page })} />
         </>
       )}
     </section>

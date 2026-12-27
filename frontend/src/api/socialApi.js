@@ -1,7 +1,7 @@
 import apiClient from './client';
 
-export async function fetchFeedApi({ scope = 'all', page = 0, size = 10 } = {}) {
-  const { data } = await apiClient.get('/feed', { params: { scope, page, size } });
+export async function fetchFeedApi({ scope = 'all', page = 0, size = 10 } = {}, signal) {
+  const { data } = await apiClient.get('/feed', { params: { scope, page, size }, signal });
   return data.data;
 }
 
@@ -10,11 +10,11 @@ export async function createNoteRequestApi(payload) {
   return data.data;
 }
 
-export async function listNoteRequestsApi({ status = '', subject = '', page = 0, size = 12 } = {}) {
+export async function listNoteRequestsApi({ status = '', subject = '', page = 0, size = 12 } = {}, signal) {
   const params = { page, size };
   if (status) params.status = status;
   if (subject.trim()) params.subject = subject.trim();
-  const { data } = await apiClient.get('/requests', { params });
+  const { data } = await apiClient.get('/requests', { params, signal });
   return data.data;
 }
 
@@ -41,20 +41,20 @@ export async function reportResourceApi(resourceId, reason) {
   return data.data;
 }
 
-export async function discoverUsersApi({ q = '', page = 0, size = 20 } = {}) {
+export async function discoverUsersApi({ q = '', page = 0, size = 20 } = {}, signal) {
   const params = { page, size };
   if (q.trim()) params.q = q.trim();
-  const { data } = await apiClient.get('/users', { params });
+  const { data } = await apiClient.get('/users', { params, signal });
   return data.data;
 }
 
-export async function fetchUserProfileApi(userId) {
-  const { data } = await apiClient.get(`/users/${userId}`);
+export async function fetchUserProfileApi(userId, signal) {
+  const { data } = await apiClient.get(`/users/${userId}`, { signal });
   return data.data;
 }
 
-export async function fetchUserResourcesApi(userId, { page = 0, size = 12 } = {}) {
-  const { data } = await apiClient.get(`/users/${userId}/resources`, { params: { page, size } });
+export async function fetchUserResourcesApi(userId, { page = 0, size = 12 } = {}, signal) {
+  const { data } = await apiClient.get(`/users/${userId}/resources`, { params: { page, size }, signal });
   return data.data;
 }
 
@@ -77,12 +77,12 @@ export async function removeConnectionApi(connectionId) {
   await apiClient.delete(`/connections/${connectionId}`);
 }
 
-export async function fetchMyConnectionsApi() {
-  const { data } = await apiClient.get('/connections');
+export async function fetchMyConnectionsApi(signal) {
+  const { data } = await apiClient.get('/connections', { signal });
   return data.data;
 }
 
-export async function fetchPendingConnectionsApi() {
-  const { data } = await apiClient.get('/connections/pending');
+export async function fetchPendingConnectionsApi(signal) {
+  const { data } = await apiClient.get('/connections/pending', { signal });
   return data.data;
 }

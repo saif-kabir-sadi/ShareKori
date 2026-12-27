@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { fetchAdminUsersApi, updateAdminUserStatusApi, warnAdminUserApi } from '../api/adminApi';
 import { getApiErrorMessage } from '../api/client';
 import { useAuth } from '../context/AuthContext';
-import useAdminPage from '../hooks/useAdminPage';
-import AdminListPagination from './AdminListPagination';
+import usePagedQuery from '../hooks/usePagedQuery';
+import ListPagination from './ListPagination';
 
 const actionClass = 'rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50';
 const statusClass = {
@@ -83,7 +83,7 @@ function WarnUserDialog({ account, onClose, onSaved }) {
 
 export default function AdminUsersPanel({ onDashboardChange }) {
   const { user } = useAuth();
-  const { query, setQuery, data, error, refresh } = useAdminPage(
+  const { query, setQuery, data, error, refresh } = usePagedQuery(
     fetchAdminUsersApi, { q: '', page: 0 }, 'Could not load users',
   );
   const [search, setSearch] = useState('');
@@ -178,7 +178,7 @@ export default function AdminUsersPanel({ onDashboardChange }) {
               );
             })}
           </ul>
-          <AdminListPagination data={data} label="users" onPageChange={(page) => setQuery({ ...query, page })} />
+          <ListPagination data={data} label="users" onPageChange={(page) => setQuery({ ...query, page })} />
         </>
       )}
       {warningTarget && (

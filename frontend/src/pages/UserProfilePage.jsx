@@ -15,43 +15,50 @@ import {
 } from '../api/socialApi';
 import ReportModal from '../components/ReportModal';
 import ResourceCard from '../components/ResourceCard';
+import ListPagination from '../components/ListPagination';
 import { useAuth } from '../context/AuthContext';
+import usePagedQuery from '../hooks/usePagedQuery';
 
 export default function UserProfilePage() {
   const { id } = useParams();
+  return <UserProfile key={id} id={id} />;
+}
+
+function UserProfile({ id }) {
   const { user, isAdmin, refreshUser } = useAuth();
   const [profile, setProfile] = useState(null);
-  const [resources, setResources] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [profileError, setProfileError] = useState('');
+  const [profileVersion, setProfileVersion] = useState(0);
+  const loadResources = useCallback((query, signal) => fetchUserResourcesApi(id, query, signal), [id]);
+  const { query, setQuery, data, error: resourcesError, refresh: refreshResources } = usePagedQuery(
+    loadResources, { page: 0, size: 20 }, 'Failed to load shared resources',
+  );
   const [busyId, setBusyId] = useState(null);
   const [reportingResource, setReportingResource] = useState(null);
   const [feedback, setFeedback] = useState({ type: '', message: '' });
 
-  const loadProfile = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [p, resPage] = await Promise.all([
-        fetchUserProfileApi(id),
-        fetchUserResourcesApi(id, { page: 0, size: 20 }),
-      ]);
-      setProfile(p);
-      setResources(resPage.items || []);
-    } catch (err) {
-      setFeedback({ type: 'error', message: getApiErrorMessage(err, 'Failed to load profile') });
-    } finally {
-      setLoading(false);
-    }
-  }, [id]);
-
   useEffect(() => {
-    loadProfile();
-  }, [loadProfile]);
+    const controller = new AbortController();
+    fetchUserProfileApi(id, controller.signal)
+      .then((value) => {
+        if (!controller.signal.aborted) {
+          setProfile(value);
+          setProfileError('');
+        }
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) setProfileError(getApiErrorMessage(error, 'Failed to load profile'));
+      });
+    return () => controller.abort();
+  }, [id, profileVersion]);
+
+  const refreshProfile = () => setProfileVersion((previous) => previous + 1);
 
   const handleConnect = async () => {
     try {
       await sendConnectionRequestApi(profile.id);
       setFeedback({ type: 'success', message: 'Connection request sent!' });
-      await loadProfile();
+      refreshProfile();
     } catch (err) {
       setFeedback({ type: 'error', message: getApiErrorMessage(err, 'Could not connect') });
     }
@@ -61,7 +68,7 @@ export default function UserProfilePage() {
     try {
       await acceptConnectionApi(profile.connectionId);
       setFeedback({ type: 'success', message: 'Connection accepted!' });
-      await loadProfile();
+      refreshProfile();
     } catch (err) {
       setFeedback({ type: 'error', message: getApiErrorMessage(err, 'Could not accept') });
     }
@@ -74,7 +81,7 @@ export default function UserProfilePage() {
       await unlockResourceApi(resource.id);
       await refreshUser();
       await downloadResourceApi(resource.id, resource.fileName);
-      await loadProfile();
+      refreshResources();
     } catch (err) {
       setFeedback({ type: 'error', message: getApiErrorMessage(err, 'Unlock failed') });
     } finally {
@@ -86,7 +93,7 @@ export default function UserProfilePage() {
     setBusyId(resource.id);
     try {
       await downloadResourceApi(resource.id, resource.fileName);
-      await loadProfile();
+      refreshResources();
     } catch (err) {
       setFeedback({ type: 'error', message: getApiErrorMessage(err, 'Download failed') });
     } finally {
@@ -99,7 +106,7 @@ export default function UserProfilePage() {
     setBusyId(resource.id);
     try {
       await deleteResourceApi(resource.id);
-      await loadProfile();
+      refreshResources();
     } catch (err) {
       setFeedback({ type: 'error', message: getApiErrorMessage(err, 'Delete failed') });
     } finally {
@@ -107,7 +114,7 @@ export default function UserProfilePage() {
     }
   };
 
-  if (loading) {
+  if (!profile && !profileError) {
     return (
       <div className="flex justify-center py-12">
         <div className="h-8 w-8 animate-spin rounded-full border-4 border-indigo-600 border-t-transparent" />
@@ -118,7 +125,7 @@ export default function UserProfilePage() {
   if (!profile) {
     return (
       <div className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-sm text-rose-700">
-        {feedback.message || 'User profile not found.'}
+        {profileError}
       </div>
     );
   }
@@ -180,17 +187,26 @@ export default function UserProfilePage() {
         </div>
       )}
 
+      {profileError && <p role="alert" className="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-800">{profileError}</p>}
+
       <div>
         <h2 className="mb-3 text-base font-bold text-slate-900">
-          Shared Resources ({resources.length})
+          Shared Resources {data && `(${data.totalElements})`}
         </h2>
-        {resources.length === 0 ? (
+        {resourcesError ? (
+          <div role="alert" className="flex justify-between gap-3 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-800">
+            {resourcesError}
+            <button type="button" onClick={refreshResources} className="font-semibold underline">Retry</button>
+          </div>
+        ) : !data ? (
+          <p role="status" className="py-4 text-sm text-slate-600">Loading shared resources…</p>
+        ) : data.items.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
             This user hasn&apos;t shared any resources yet.
           </div>
         ) : (
           <div className="grid gap-4 md:grid-cols-2">
-            {resources.map((resource) => (
+            {data.items.map((resource) => (
               <ResourceCard
                 key={resource.id}
                 resource={resource}
@@ -205,6 +221,7 @@ export default function UserProfilePage() {
             ))}
           </div>
         )}
+        {data && <ListPagination data={data} label="resources" onPageChange={(page) => setQuery({ ...query, page })} />}
       </div>
 
       <ReportModal

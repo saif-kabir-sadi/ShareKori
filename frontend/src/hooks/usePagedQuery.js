@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import { getApiErrorMessage } from '../api/client';
 
-export default function useAdminPage(loadPage, initialQuery, errorMessage) {
+export default function usePagedQuery(loadPage, initialQuery, errorMessage, delay = 0) {
   const [query, setQuery] = useState(initialQuery);
   const [result, setResult] = useState(null);
 
   useEffect(() => {
     const controller = new AbortController();
-    loadPage(query, controller.signal)
+    const timer = setTimeout(() => loadPage(query, controller.signal)
       .then((data) => {
         if (controller.signal.aborted) return;
         const lastPage = Math.max(0, data.totalPages - 1);
@@ -21,9 +21,12 @@ export default function useAdminPage(loadPage, initialQuery, errorMessage) {
         if (!controller.signal.aborted) {
           setResult({ query, error: getApiErrorMessage(error, errorMessage) });
         }
-      });
-    return () => controller.abort();
-  }, [query, loadPage, errorMessage]);
+      }), delay);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query, loadPage, errorMessage, delay]);
 
   const current = result?.query === query ? result : null;
 

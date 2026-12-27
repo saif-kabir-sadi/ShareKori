@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle2, Coins, Plus, Sparkles, XCircle } from 'lucide-react';
 import { getApiErrorMessage } from '../api/client';
@@ -8,34 +8,21 @@ import {
   listNoteRequestsApi,
 } from '../api/socialApi';
 import FulfillRequestModal from '../components/FulfillRequestModal';
+import ListPagination from '../components/ListPagination';
 import { useAuth } from '../context/AuthContext';
+import usePagedQuery from '../hooks/usePagedQuery';
 
 export default function NoteRequestsPage() {
   const { user, refreshUser } = useAuth();
-  const [statusFilter, setStatusFilter] = useState('OPEN');
-  const [data, setData] = useState({ items: [], totalPages: 0, totalElements: 0 });
-  const [loading, setLoading] = useState(true);
+  const { query, setQuery, data, error, refresh: loadRequests } = usePagedQuery(
+    listNoteRequestsApi, { status: 'OPEN', page: 0, size: 20 }, 'Failed to load note requests',
+  );
+  const statusFilter = query.status;
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ title: '', subject: '', description: '', bountyPoints: 15 });
   const [submitting, setSubmitting] = useState(false);
   const [fulfillingRequest, setFulfillingRequest] = useState(null);
   const [feedback, setFeedback] = useState({ type: '', message: '' });
-
-  const loadRequests = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await listNoteRequestsApi({ status: statusFilter, page: 0, size: 20 });
-      setData(res);
-    } catch (err) {
-      setFeedback({ type: 'error', message: getApiErrorMessage(err, 'Failed to load note requests') });
-    } finally {
-      setLoading(false);
-    }
-  }, [statusFilter]);
-
-  useEffect(() => {
-    loadRequests();
-  }, [loadRequests]);
 
   const handleCreate = async (e) => {
     e.preventDefault();
@@ -46,7 +33,7 @@ export default function NoteRequestsPage() {
       setForm({ title: '', subject: '', description: '', bountyPoints: 15 });
       setShowForm(false);
       setFeedback({ type: 'success', message: 'Note request posted to the community feed!' });
-      await loadRequests();
+      setQuery((current) => ({ ...current, page: 0 }));
     } catch (err) {
       setFeedback({ type: 'error', message: getApiErrorMessage(err, 'Failed to create request') });
     } finally {
@@ -58,7 +45,7 @@ export default function NoteRequestsPage() {
     try {
       await closeNoteRequestApi(id);
       setFeedback({ type: 'success', message: 'Note request closed.' });
-      await loadRequests();
+      loadRequests();
     } catch (err) {
       setFeedback({ type: 'error', message: getApiErrorMessage(err, 'Failed to close request') });
     }
@@ -70,7 +57,7 @@ export default function NoteRequestsPage() {
       type: 'success',
       message: `Fulfilled "${fulfilled.title}"! Bonus points added.`,
     });
-    await loadRequests();
+    loadRequests();
   };
 
   return (
@@ -177,7 +164,7 @@ export default function NoteRequestsPage() {
           <button
             key={st || 'ALL'}
             type="button"
-            onClick={() => setStatusFilter(st)}
+            onClick={() => setQuery({ ...query, status: st, page: 0 })}
             className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${
               statusFilter === st
                 ? 'bg-indigo-600 text-white'
@@ -189,7 +176,12 @@ export default function NoteRequestsPage() {
         ))}
       </div>
 
-      {loading ? (
+      {error ? (
+        <div role="alert" className="flex justify-between gap-3 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-800">
+          {error}
+          <button type="button" onClick={loadRequests} className="font-semibold underline">Retry</button>
+        </div>
+      ) : !data ? (
         <div className="flex justify-center py-12">
           <div className="h-8 w-8 animate-spin rounded-full border-4 border-indigo-600 border-t-transparent" />
         </div>
@@ -281,6 +273,8 @@ export default function NoteRequestsPage() {
           })}
         </div>
       )}
+
+      {data && <ListPagination data={data} label="requests" onPageChange={(page) => setQuery({ ...query, page })} />}
 
       <FulfillRequestModal
         noteRequest={fulfillingRequest}

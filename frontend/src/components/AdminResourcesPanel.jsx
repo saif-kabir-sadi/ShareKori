@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { fetchAdminResourcesApi, updateAdminResourceStatusApi } from '../api/adminApi';
 import { getApiErrorMessage } from '../api/client';
 import { downloadResourceApi } from '../api/resourceApi';
-import useAdminPage from '../hooks/useAdminPage';
-import AdminListPagination from './AdminListPagination';
+import usePagedQuery from '../hooks/usePagedQuery';
+import ListPagination from './ListPagination';
 import { formatFileSize } from './DragDropUploader';
 
 const actionClass = 'rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50';
@@ -15,7 +15,7 @@ const statusClass = {
 const statusMessages = { ACTIVE: 'restored', HIDDEN: 'hidden', DELETED: 'deleted' };
 
 export default function AdminResourcesPanel({ onDashboardChange }) {
-  const { query, setQuery, data, error, refresh } = useAdminPage(
+  const { query, setQuery, data, error, refresh } = usePagedQuery(
     fetchAdminResourcesApi, { q: '', status: '', page: 0 }, 'Could not load resources',
   );
   const [search, setSearch] = useState('');
@@ -132,7 +132,7 @@ export default function AdminResourcesPanel({ onDashboardChange }) {
               );
             })}
           </ul>
-          <AdminListPagination data={data} label="resources" onPageChange={(page) => setQuery({ ...query, page })} />
+          <ListPagination data={data} label="resources" onPageChange={(page) => setQuery({ ...query, page })} />
         </>
       )}
     </section>

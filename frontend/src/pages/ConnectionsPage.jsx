@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, Search, UserCheck, UserMinus, UserPlus, X } from 'lucide-react';
 import { getApiErrorMessage } from '../api/client';
@@ -12,42 +12,45 @@ import {
   sendConnectionRequestApi,
 } from '../api/socialApi';
 import { useAuth } from '../context/AuthContext';
+import ListPagination from '../components/ListPagination';
+import usePagedQuery from '../hooks/usePagedQuery';
 
 export default function ConnectionsPage() {
   const { user } = useAuth();
   const [tab, setTab] = useState('connections');
   const [connections, setConnections] = useState([]);
   const [pending, setPending] = useState([]);
-  const [discovered, setDiscovered] = useState([]);
-  const [searchQuery, setSearchQuery] = useState('');
+  const { query, setQuery, data: discovery, error: discoverError, refresh: refreshDiscovery } = usePagedQuery(
+    discoverUsersApi, { q: '', page: 0, size: 24 }, 'Failed to discover users', 250,
+  );
+  const [connectionsVersion, setConnectionsVersion] = useState(0);
   const [loading, setLoading] = useState(true);
   const [busyKey, setBusyKey] = useState('');
   const [feedback, setFeedback] = useState({ type: '', message: '' });
 
-  const loadAll = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [connList, pendingList, usersPage] = await Promise.all([
-        fetchMyConnectionsApi(),
-        fetchPendingConnectionsApi(),
-        discoverUsersApi({ q: searchQuery, page: 0, size: 24 }),
-      ]);
-      setConnections(connList);
-      setPending(pendingList);
-      setDiscovered(usersPage.items || []);
-    } catch (err) {
-      setFeedback({ type: 'error', message: getApiErrorMessage(err, 'Failed to load connections') });
-    } finally {
-      setLoading(false);
-    }
-  }, [searchQuery]);
-
   useEffect(() => {
-    const timer = setTimeout(() => {
-      loadAll();
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [loadAll]);
+    const controller = new AbortController();
+    Promise.all([fetchMyConnectionsApi(controller.signal), fetchPendingConnectionsApi(controller.signal)])
+      .then(([connList, pendingList]) => {
+        if (controller.signal.aborted) return;
+        setConnections(connList);
+        setPending(pendingList);
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted) {
+          setFeedback({ type: 'error', message: getApiErrorMessage(err, 'Failed to load connections') });
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [connectionsVersion]);
+
+  const refreshLists = () => {
+    setConnectionsVersion((previous) => previous + 1);
+    refreshDiscovery();
+  };
 
   const handleSendRequest = async (targetUserId) => {
     setBusyKey(`send-${targetUserId}`);
@@ -55,7 +58,7 @@ export default function ConnectionsPage() {
     try {
       await sendConnectionRequestApi(targetUserId);
       setFeedback({ type: 'success', message: 'Connection request sent!' });
-      await loadAll();
+      refreshLists();
     } catch (err) {
       setFeedback({ type: 'error', message: getApiErrorMessage(err, 'Could not send request') });
     } finally {
@@ -68,7 +71,7 @@ export default function ConnectionsPage() {
     try {
       await acceptConnectionApi(connectionId);
       setFeedback({ type: 'success', message: 'Connection accepted!' });
-      await loadAll();
+      refreshLists();
     } catch (err) {
       setFeedback({ type: 'error', message: getApiErrorMessage(err, 'Could not accept request') });
     } finally {
@@ -81,7 +84,7 @@ export default function ConnectionsPage() {
     try {
       await rejectConnectionApi(connectionId);
       setFeedback({ type: 'success', message: 'Connection request rejected.' });
-      await loadAll();
+      refreshLists();
     } catch (err) {
       setFeedback({ type: 'error', message: getApiErrorMessage(err, 'Could not reject request') });
     } finally {
@@ -95,7 +98,7 @@ export default function ConnectionsPage() {
     try {
       await removeConnectionApi(connectionId);
       setFeedback({ type: 'success', message: 'Connection removed.' });
-      await loadAll();
+      refreshLists();
     } catch (err) {
       setFeedback({ type: 'error', message: getApiErrorMessage(err, 'Could not remove connection') });
     } finally {
@@ -165,15 +168,23 @@ export default function ConnectionsPage() {
           <Search className="pointer-events-none absolute top-2.5 left-3.5 h-4 w-4 text-slate-400" />
           <input
             type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            value={query.q}
+            aria-label="Search people"
+            onChange={(e) => setQuery({ ...query, q: e.target.value, page: 0 })}
             placeholder="Search people by name or username..."
             className="w-full rounded-xl border border-slate-300 bg-white py-2 pr-3.5 pl-10 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200"
           />
         </div>
       )}
 
-      {loading ? (
+      {tab === 'discover' && discoverError && (
+        <div role="alert" className="flex justify-between gap-3 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-800">
+          {discoverError}
+          <button type="button" onClick={refreshDiscovery} className="font-semibold underline">Retry</button>
+        </div>
+      )}
+
+      {(tab === 'discover' ? !discovery && !discoverError : loading) ? (
         <div className="flex justify-center py-12">
           <div className="h-8 w-8 animate-spin rounded-full border-4 border-indigo-600 border-t-transparent" />
         </div>
@@ -266,14 +277,14 @@ export default function ConnectionsPage() {
             </div>
           )}
 
-          {tab === 'discover' && (
+          {tab === 'discover' && discovery && (
             <div className="grid gap-3 sm:grid-cols-2">
-              {discovered.length === 0 ? (
+              {discovery.items.length === 0 ? (
                 <div className="col-span-full rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
                   No users found.
                 </div>
               ) : (
-                discovered.map((person) => (
+                discovery.items.map((person) => (
                   <div
                     key={person.id}
                     className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
@@ -328,6 +339,9 @@ export default function ConnectionsPage() {
                 ))
               )}
             </div>
+          )}
+          {tab === 'discover' && discovery && (
+            <ListPagination data={discovery} label="people" onPageChange={(page) => setQuery({ ...query, page })} />
           )}
         </>
       )}
