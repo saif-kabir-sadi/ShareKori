@@ -14,6 +14,9 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -73,18 +76,26 @@ class ResourceIntegrationTests {
 						.header("Authorization", "Bearer " + buyerToken))
 				.andExpect(status().isForbidden());
 
-		// Buyer unlocks resource (50 - 15 = 35)
-		mockMvc.perform(post("/api/resources/" + resourceId + "/unlock")
+		Callable<MvcResult> unlock = () -> mockMvc.perform(post("/api/resources/" + resourceId + "/unlock")
 						.header("Authorization", "Bearer " + buyerToken))
+				.andReturn();
+		try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+			var attempts = executor.invokeAll(List.of(unlock, unlock));
+			var first = attempts.get(0).get().getResponse();
+			var second = attempts.get(1).get().getResponse();
+			assertThat(List.of(first.getStatus(), second.getStatus())).containsExactlyInAnyOrder(200, 409);
+			var success = first.getStatus() == 200 ? first : second;
+			assertThat(objectMapper.readTree(success.getContentAsString())
+					.path("data").path("remainingPoints").asInt()).isEqualTo(35);
+		}
+		mockMvc.perform(get("/api/points/history").header("Authorization", "Bearer " + buyerToken))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.data.pointsSpent").value(15))
-				.andExpect(jsonPath("$.data.remainingPoints").value(35))
-				.andExpect(jsonPath("$.data.unlocked").value(true));
-
-		// Duplicate unlock prevented
-		mockMvc.perform(post("/api/resources/" + resourceId + "/unlock")
-						.header("Authorization", "Bearer " + buyerToken))
-				.andExpect(status().isConflict());
+				.andExpect(jsonPath("$.data.totalElements").value(2))
+				.andExpect(jsonPath("$.data.items[0].type").value("RESOURCE_UNLOCK_SPEND"));
+		mockMvc.perform(get("/api/points/history").header("Authorization", "Bearer " + uploaderToken))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.totalElements").value(3))
+				.andExpect(jsonPath("$.data.items[0].type").value("RESOURCE_UNLOCK_ROYALTY"));
 
 		// Uploader received +5 royalty (70 + 5 = 75)
 		mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + uploaderToken))

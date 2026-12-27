@@ -77,6 +77,7 @@ public class ResourceServiceImpl implements ResourceService {
 
 		User uploader = getAuthenticatedUser();
 		FileStorageService.StoredFile stored = fileStorageService.store(file);
+		lockUser(uploader.getId());
 
 		Resource resource = new Resource();
 		resource.setUploader(uploader);
@@ -149,29 +150,30 @@ public class ResourceServiceImpl implements ResourceService {
 	@Transactional
 	public ResourceUnlockResponse unlockResource(Long id) {
 		User currentUser = getAuthenticatedUser();
-		Resource resource = resourceRepository.findWithUploaderById(id)
-				.orElseThrow(() -> AppException.notFound("Resource not found"));
+		Resource resource = findResourceForUpdate(id);
+		long buyerId = currentUser.getId();
+		long uploaderId = resource.getUploader().getId();
 
 		if (resource.getStatus() != ResourceStatus.ACTIVE) {
 			throw AppException.badRequest("This resource is not available for unlocking");
 		}
-		if (resource.getUploader().getId().equals(currentUser.getId())) {
+		if (uploaderId == buyerId) {
 			throw AppException.badRequest("You already own this resource");
 		}
 		if (resource.getPointCost() == 0) {
 			return new ResourceUnlockResponse(resource.getId(), 0, currentUser.getPoints(), true);
 		}
-		if (resourceAccessRepository.existsByUserIdAndResourceId(currentUser.getId(), resource.getId())) {
+		// Reciprocal unlocks must acquire user locks in the same order.
+		User first = lockUser(Math.min(buyerId, uploaderId));
+		User second = lockUser(Math.max(buyerId, uploaderId));
+		User buyer = buyerId < uploaderId ? first : second;
+		User uploader = buyerId < uploaderId ? second : first;
+
+		if (resourceAccessRepository.existsByUserIdAndResourceId(buyerId, resource.getId())) {
 			throw AppException.conflict("You have already unlocked this resource");
 		}
 
-		User buyer = userRepository.findByIdForUpdate(currentUser.getId())
-				.orElseThrow(() -> AppException.notFound("User not found"));
-
 		int cost = resource.getPointCost();
-		if (buyer.getPoints() < cost) {
-			throw AppException.badRequest("Insufficient points. Need " + cost + " points but you have " + buyer.getPoints());
-		}
 
 		pointService.recordTransaction(
 				buyer,
@@ -182,9 +184,6 @@ public class ResourceServiceImpl implements ResourceService {
 		);
 
 		resourceAccessRepository.save(new ResourceAccess(buyer, resource, cost));
-
-		User uploader = userRepository.findByIdForUpdate(resource.getUploader().getId())
-				.orElseThrow(() -> AppException.notFound("Uploader not found"));
 
 		pointService.recordTransaction(
 				uploader,
@@ -268,6 +267,11 @@ public class ResourceServiceImpl implements ResourceService {
 	private Resource findResourceForUpdate(Long id) {
 		return resourceRepository.findByIdForUpdate(id)
 				.orElseThrow(() -> AppException.notFound("Resource not found"));
+	}
+
+	private User lockUser(Long id) {
+		return userRepository.findByIdForUpdate(id)
+				.orElseThrow(() -> AppException.notFound("User not found"));
 	}
 
 	private User getAuthenticatedUser() {
