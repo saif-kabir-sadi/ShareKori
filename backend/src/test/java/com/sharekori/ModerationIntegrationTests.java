@@ -38,7 +38,7 @@ class ModerationIntegrationTests {
 		String reporterToken = register("rep_reporter", "rep_reporter@example.com", "Reporter");
 
 		MockMultipartFile file = new MockMultipartFile(
-				"file", "bad.pdf", MediaType.APPLICATION_PDF_VALUE, "Inappropriate content".getBytes(StandardCharsets.UTF_8)
+				"file", "bad.txt", MediaType.TEXT_PLAIN_VALUE, "Inappropriate content".getBytes(StandardCharsets.UTF_8)
 		);
 		MvcResult uploadRes = mockMvc.perform(multipart("/api/resources")
 						.file(file)

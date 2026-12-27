@@ -63,9 +63,9 @@ class NoteRequestIntegrationTests {
 
 		MockMultipartFile file = new MockMultipartFile(
 				"file",
-				"dbms-3nf.pdf",
-				MediaType.APPLICATION_PDF_VALUE,
-				"DBMS 3NF and BCNF PDF".getBytes(StandardCharsets.UTF_8)
+				"dbms-3nf.txt",
+				MediaType.TEXT_PLAIN_VALUE,
+				"DBMS 3NF and BCNF Notes".getBytes(StandardCharsets.UTF_8)
 		);
 
 		Callable<Integer> fulfill = () -> mockMvc.perform(multipart("/api/requests/" + requestId + "/fulfill")

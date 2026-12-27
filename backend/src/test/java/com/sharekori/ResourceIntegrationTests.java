@@ -1,11 +1,13 @@
 package com.sharekori;
 
+import com.sharekori.config.AppProperties;
 import com.sharekori.dto.RegisterRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -14,6 +16,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
@@ -38,6 +42,12 @@ class ResourceIntegrationTests {
 	@Autowired
 	private ObjectMapper objectMapper;
 
+	@Autowired
+	private AppProperties appProperties;
+
+	@Autowired
+	private JdbcTemplate jdbcTemplate;
+
 	@Test
 	void uploadUnlockDownloadAndDeleteFlowWorksAtomically() throws Exception {
 		String uploaderToken = registerAndGetToken("uploader1", "uploader1@example.com", "Uploader One");
@@ -45,8 +55,8 @@ class ResourceIntegrationTests {
 
 		MockMultipartFile file = new MockMultipartFile(
 				"file",
-				"os-notes.pdf",
-				MediaType.APPLICATION_PDF_VALUE,
+				"os-notes.txt",
+				MediaType.APPLICATION_OCTET_STREAM_VALUE,
 				"Operating Systems Chapter 1 Notes".getBytes(StandardCharsets.UTF_8)
 		);
 
@@ -60,6 +70,7 @@ class ResourceIntegrationTests {
 						.header("Authorization", "Bearer " + uploaderToken))
 				.andExpect(status().isCreated())
 				.andExpect(jsonPath("$.data.title").value("OS Lecture 1 Notes"))
+				.andExpect(jsonPath("$.data.fileType").value("text/plain"))
 				.andExpect(jsonPath("$.data.pointCost").value(15))
 				.andReturn();
 
@@ -106,7 +117,7 @@ class ResourceIntegrationTests {
 		MvcResult downloadResult = mockMvc.perform(get("/api/resources/" + resourceId + "/download")
 						.header("Authorization", "Bearer " + buyerToken))
 				.andExpect(status().isOk())
-				.andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("os-notes.pdf")))
+				.andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("os-notes.txt")))
 				.andReturn();
 
 		assertThat(downloadResult.getResponse().getContentAsString())
@@ -129,6 +140,55 @@ class ResourceIntegrationTests {
 		mockMvc.perform(delete("/api/resources/" + resourceId)
 						.header("Authorization", "Bearer " + uploaderToken))
 				.andExpect(status().isNoContent());
+	}
+
+	@Test
+	void invalidUploadsAndRolledBackUploadsLeaveNoFileResourceOrPointsEntry() throws Exception {
+		String token = registerAndGetToken("upload_validation", "upload_validation@example.com", "Upload Validation");
+		var originalFiles = uploadedFiles();
+		byte[] content = "Study notes".getBytes(StandardCharsets.UTF_8);
+		MockMultipartFile mismatched = new MockMultipartFile("file", "invalid.pdf", MediaType.APPLICATION_PDF_VALUE, content);
+		MockMultipartFile valid = new MockMultipartFile("file", "valid.txt", MediaType.TEXT_PLAIN_VALUE, content);
+
+		mockMvc.perform(multipart("/api/resources").file(mismatched)
+						.param("title", "Validation rollback notes").param("subject", "Testing")
+						.header("Authorization", "Bearer " + token))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.message").value("File content does not match .pdf format"));
+		mockMvc.perform(multipart("/api/resources").file(valid)
+						.param("title", "Validation rollback notes").param("subject", "Testing")
+						.param("tags", "t".repeat(251))
+						.header("Authorization", "Bearer " + token))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.message").value("Tags must not exceed 250 characters"));
+		assertThat(uploadedFiles()).isEqualTo(originalFiles);
+		mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + token))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.points").value(50));
+
+		// Force a failure after the file and resource are written.
+		jdbcTemplate.update("UPDATE users SET points = ? WHERE username = ?", Integer.MAX_VALUE, "upload_validation");
+		mockMvc.perform(multipart("/api/resources").file(valid)
+						.param("title", "Validation rollback notes").param("subject", "Testing")
+						.header("Authorization", "Bearer " + token))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.message").value("Points balance limit exceeded"));
+		assertThat(uploadedFiles()).isEqualTo(originalFiles);
+		mockMvc.perform(get("/api/resources").param("q", "Validation rollback notes").header("Authorization", "Bearer " + token))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.totalElements").value(0));
+		mockMvc.perform(get("/api/points/history").header("Authorization", "Bearer " + token))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.totalElements").value(1));
+		mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + token))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.points").value(Integer.MAX_VALUE));
+	}
+
+	private List<Path> uploadedFiles() throws Exception {
+		try (var files = Files.list(Path.of(appProperties.storage().uploadDir()))) {
+			return files.sorted().toList();
+		}
 	}
 
 	private String registerAndGetToken(String username, String email, String fullName) throws Exception {

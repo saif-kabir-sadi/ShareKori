@@ -56,7 +56,7 @@ class FeedIntegrationTests {
 
 		// Bob uploads a resource
 		MockMultipartFile bobFile = new MockMultipartFile(
-				"file", "algo.pdf", MediaType.APPLICATION_PDF_VALUE, "Algo notes".getBytes(StandardCharsets.UTF_8)
+				"file", "algo.txt", MediaType.TEXT_PLAIN_VALUE, "Algo notes".getBytes(StandardCharsets.UTF_8)
 		);
 		mockMvc.perform(multipart("/api/resources")
 						.file(bobFile)

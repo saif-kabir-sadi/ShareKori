@@ -19,17 +19,12 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.Locale;
-import java.util.Set;
 import java.util.UUID;
 
 @Service
 public class FileStorageServiceImpl implements FileStorageService {
 
 	private static final Logger log = LoggerFactory.getLogger(FileStorageServiceImpl.class);
-
-	private static final Set<String> ALLOWED_EXTENSIONS = Set.of(
-			"pdf", "doc", "docx", "ppt", "pptx", "txt", "md", "png", "jpg", "jpeg", "zip"
-	);
 
 	private static final long MAX_FILE_SIZE_BYTES = 25L * 1024 * 1024;
 
@@ -54,32 +49,31 @@ public class FileStorageServiceImpl implements FileStorageService {
 		}
 
 		String rawName = file.getOriginalFilename();
-		String cleanName = StringUtils.cleanPath(rawName != null ? Paths.get(rawName).getFileName().toString() : "file");
-		if (cleanName.isBlank() || cleanName.contains("..")) {
+		String cleanName = rawName == null ? "" : StringUtils.getFilename(rawName.replace('\\', '/'));
+		if (cleanName.isBlank() || cleanName.contains("..") || cleanName.length() > 255
+				|| cleanName.chars().anyMatch(Character::isISOControl)) {
 			throw AppException.badRequest("Invalid file name");
 		}
 
 		String extension = extractExtension(cleanName);
-		if (!ALLOWED_EXTENSIONS.contains(extension)) {
-			throw AppException.badRequest("Unsupported file type: ." + extension
-					+ ". Allowed: pdf, doc, docx, ppt, pptx, txt, md, png, jpg, jpeg, zip");
-		}
+		UploadFileType type = UploadFileType.fromExtension(extension);
 
 		String storedName = UUID.randomUUID() + "." + extension;
 		Path targetPath = resolveSafePath(storedName);
 
-		try (InputStream in = file.getInputStream()) {
-			Files.copy(in, targetPath, StandardCopyOption.REPLACE_EXISTING);
+		try {
+			try (InputStream in = file.getInputStream()) {
+				Files.copy(in, targetPath, StandardCopyOption.REPLACE_EXISTING);
+			}
+			String contentType = type.verifiedContentType(targetPath, extension);
+			return new StoredFile(cleanName, storedName, contentType, file.getSize());
 		} catch (IOException ex) {
+			deleteIfExists(storedName);
 			throw new IllegalStateException("Failed to store uploaded file", ex);
+		} catch (RuntimeException ex) {
+			deleteIfExists(storedName);
+			throw ex;
 		}
-
-		String contentType = file.getContentType();
-		if (contentType == null || contentType.isBlank()) {
-			contentType = "application/octet-stream";
-		}
-
-		return new StoredFile(cleanName, storedName, contentType, file.getSize());
 	}
 
 	@Override

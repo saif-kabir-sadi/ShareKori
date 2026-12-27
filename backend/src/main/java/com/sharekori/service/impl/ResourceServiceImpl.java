@@ -71,20 +71,36 @@ public class ResourceServiceImpl implements ResourceService {
 		if (subject == null || subject.trim().isEmpty() || subject.trim().length() > 80) {
 			throw AppException.badRequest("Subject is required and must not exceed 80 characters");
 		}
+		String cleanDescription = description != null && !description.isBlank() ? description.trim() : null;
+		String cleanTags = tags != null && !tags.isBlank() ? tags.trim() : null;
+		if (cleanDescription != null && cleanDescription.length() > 1000) {
+			throw AppException.badRequest("Description must not exceed 1000 characters");
+		}
+		if (cleanTags != null && cleanTags.length() > 250) {
+			throw AppException.badRequest("Tags must not exceed 250 characters");
+		}
 		if (pointCost < 0 || pointCost > 500) {
 			throw AppException.badRequest("Point cost must be between 0 and 500");
 		}
 
 		User uploader = getAuthenticatedUser();
 		FileStorageService.StoredFile stored = fileStorageService.store(file);
+		TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+			@Override
+			public void afterCompletion(int status) {
+				if (status == STATUS_ROLLED_BACK) {
+					fileStorageService.deleteIfExists(stored.storedFileName());
+				}
+			}
+		});
 		lockUser(uploader.getId());
 
 		Resource resource = new Resource();
 		resource.setUploader(uploader);
 		resource.setTitle(title.trim());
-		resource.setDescription(description != null && !description.isBlank() ? description.trim() : null);
+		resource.setDescription(cleanDescription);
 		resource.setSubject(subject.trim());
-		resource.setTags(tags != null && !tags.isBlank() ? tags.trim() : null);
+		resource.setTags(cleanTags);
 		resource.setFileName(stored.originalFileName());
 		resource.setStoredFileName(stored.storedFileName());
 		resource.setFileType(stored.contentType());

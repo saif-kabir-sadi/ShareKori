@@ -73,7 +73,7 @@ class AdminIntegrationTests {
 
 		// Uploader shares a resource
 		MockMultipartFile file = new MockMultipartFile(
-				"file", "vulgar.pdf", MediaType.APPLICATION_PDF_VALUE, "Bad file".getBytes(StandardCharsets.UTF_8)
+				"file", "vulgar.txt", MediaType.TEXT_PLAIN_VALUE, "Bad file".getBytes(StandardCharsets.UTF_8)
 		);
 		MvcResult uploadRes = mockMvc.perform(multipart("/api/resources")
 						.file(file)
