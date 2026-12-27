@@ -44,7 +44,7 @@ public interface ResourceRepository extends JpaRepository<Resource, Long> {
 	Optional<Resource> findByIdForUpdate(@Param("id") Long id);
 
 	@EntityGraph(attributePaths = "uploader")
-	Page<Resource> findByUploaderIdAndStatusOrderByCreatedAtDesc(Long uploaderId, ResourceStatus status, Pageable pageable);
+	Page<Resource> findByUploaderIdAndStatusOrderByCreatedAtDescIdDesc(Long uploaderId, ResourceStatus status, Pageable pageable);
 
 	@EntityGraph(attributePaths = "uploader")
 	List<Resource> findByIdIn(Collection<Long> ids);

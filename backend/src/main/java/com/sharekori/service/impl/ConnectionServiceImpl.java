@@ -81,7 +81,7 @@ public class ConnectionServiceImpl implements ConnectionService {
 			throw AppException.notFound("User not found");
 		}
 
-		Page<Resource> page = resourceRepository.findByUploaderIdAndStatusOrderByCreatedAtDesc(
+		Page<Resource> page = resourceRepository.findByUploaderIdAndStatusOrderByCreatedAtDescIdDesc(
 				userId, ResourceStatus.ACTIVE, pageable
 		);
 		List<Long> ids = page.getContent().stream().map(Resource::getId).toList();
