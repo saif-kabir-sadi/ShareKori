@@ -37,16 +37,5 @@ public interface NoteRequestRepository extends JpaRepository<NoteRequest, Long> 
 	Optional<NoteRequest> findByIdForUpdate(@Param("id") Long id);
 
 	@EntityGraph(attributePaths = {"requester", "fulfilledBy", "fulfilledResource"})
-	List<NoteRequest> findByStatusOrderByCreatedAtDesc(NoteRequestStatus status, Pageable pageable);
-
-	@EntityGraph(attributePaths = {"requester", "fulfilledBy", "fulfilledResource"})
-	List<NoteRequest> findByStatusAndRequesterIdInOrderByCreatedAtDesc(
-			NoteRequestStatus status,
-			Collection<Long> requesterIds,
-			Pageable pageable
-	);
-
-	long countByStatus(NoteRequestStatus status);
-
-	long countByStatusAndRequesterIdIn(NoteRequestStatus status, Collection<Long> requesterIds);
+	List<NoteRequest> findByIdIn(Collection<Long> ids);
 }

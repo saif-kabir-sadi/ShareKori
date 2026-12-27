@@ -47,18 +47,9 @@ public interface ResourceRepository extends JpaRepository<Resource, Long> {
 	Page<Resource> findByUploaderIdAndStatusOrderByCreatedAtDesc(Long uploaderId, ResourceStatus status, Pageable pageable);
 
 	@EntityGraph(attributePaths = "uploader")
-	List<Resource> findByStatusOrderByCreatedAtDesc(ResourceStatus status, Pageable pageable);
-
-	@EntityGraph(attributePaths = "uploader")
-	List<Resource> findByStatusAndUploaderIdInOrderByCreatedAtDesc(
-			ResourceStatus status,
-			Collection<Long> uploaderIds,
-			Pageable pageable
-	);
+	List<Resource> findByIdIn(Collection<Long> ids);
 
 	long countByStatus(ResourceStatus status);
-
-	long countByStatusAndUploaderIdIn(ResourceStatus status, Collection<Long> uploaderIds);
 
 	@EntityGraph(attributePaths = "uploader")
 	@Query("""

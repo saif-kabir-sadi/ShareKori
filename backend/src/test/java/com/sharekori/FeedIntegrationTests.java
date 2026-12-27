@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -15,6 +16,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
+import java.util.stream.IntStream;
 
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
@@ -35,6 +38,9 @@ class FeedIntegrationTests {
 
 	@Autowired
 	private ObjectMapper objectMapper;
+
+	@Autowired
+	private JdbcTemplate jdbc;
 
 	@Test
 	void feedSupportsAllAndConnectionsScope() throws Exception {
@@ -89,6 +95,37 @@ class FeedIntegrationTests {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.items[*].resource.title", hasItem("Bob Algo Notes")))
 				.andExpect(jsonPath("$.data.items[*].noteRequest.title", not(hasItem("Charlie Graph Request"))));
+	}
+
+	@Test
+	void feedPagesPast250RowsWithStableOrderingAcrossTypes() throws Exception {
+		UserSession owner = register("feed_backlog", "feed_backlog@example.com", "Feed Backlog");
+		String auth = "Bearer " + owner.token();
+		Timestamp sharedTime = Timestamp.valueOf("2025-01-01 12:00:00");
+		jdbc.batchUpdate("""
+				INSERT INTO note_requests (requester_id, title, subject, bounty_points, status, created_at)
+				VALUES (?, ?, 'Backlog', 0, 'OPEN', ?)
+				""", IntStream.range(0, 260)
+				.mapToObj(index -> new Object[]{owner.id(), "Backlog " + index, sharedTime}).toList());
+		mockMvc.perform(multipart("/api/resources")
+						.file(new MockMultipartFile("file", "backlog.txt", "text/plain", new byte[]{'A'}))
+						.param("title", "Backlog Resource").param("subject", "Backlog").header("Authorization", auth))
+				.andExpect(status().isCreated());
+		jdbc.update("UPDATE resources SET created_at = ? WHERE uploader_id = ?", sharedTime, owner.id());
+
+		mockMvc.perform(get("/api/feed").param("scope", "connections").param("size", "2").header("Authorization", auth))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.items[0].resource.title").value("Backlog Resource"))
+				.andExpect(jsonPath("$.data.items[1].noteRequest.title").value("Backlog 259"));
+		mockMvc.perform(get("/api/feed").param("scope", "connections").param("page", "25").header("Authorization", auth))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.totalElements").value(261))
+				.andExpect(jsonPath("$.data.items[0].noteRequest.title").value("Backlog 10"))
+				.andExpect(jsonPath("$.data.items[9].noteRequest.title").value("Backlog 1"));
+		mockMvc.perform(get("/api/feed").param("scope", "connections").param("page", "26").header("Authorization", auth))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.items[0].noteRequest.title").value("Backlog 0"))
+				.andExpect(jsonPath("$.data.last").value(true));
 	}
 
 	private UserSession register(String username, String email, String fullName) throws Exception {

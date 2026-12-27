@@ -5,122 +5,90 @@ import com.sharekori.dto.NoteRequestDto;
 import com.sharekori.dto.PageResponse;
 import com.sharekori.dto.ResourceDto;
 import com.sharekori.exception.AppException;
-import com.sharekori.model.ConnectionStatus;
 import com.sharekori.model.NoteRequest;
-import com.sharekori.model.NoteRequestStatus;
 import com.sharekori.model.Resource;
-import com.sharekori.model.ResourceStatus;
 import com.sharekori.model.Role;
 import com.sharekori.model.User;
-import com.sharekori.repository.ConnectionRepository;
+import com.sharekori.repository.FeedRepository;
+import com.sharekori.repository.FeedRepository.ItemKey;
 import com.sharekori.repository.NoteRequestRepository;
 import com.sharekori.repository.ResourceAccessRepository;
 import com.sharekori.repository.ResourceRepository;
 import com.sharekori.repository.UserRepository;
 import com.sharekori.security.SecurityUtils;
 import com.sharekori.service.FeedService;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @Service
 public class FeedServiceImpl implements FeedService {
 
+	private final FeedRepository feedRepository;
 	private final ResourceRepository resourceRepository;
 	private final NoteRequestRepository noteRequestRepository;
 	private final ResourceAccessRepository resourceAccessRepository;
-	private final ConnectionRepository connectionRepository;
 	private final UserRepository userRepository;
 
 	public FeedServiceImpl(
+			FeedRepository feedRepository,
 			ResourceRepository resourceRepository,
 			NoteRequestRepository noteRequestRepository,
 			ResourceAccessRepository resourceAccessRepository,
-			ConnectionRepository connectionRepository,
 			UserRepository userRepository
 	) {
+		this.feedRepository = feedRepository;
 		this.resourceRepository = resourceRepository;
 		this.noteRequestRepository = noteRequestRepository;
 		this.resourceAccessRepository = resourceAccessRepository;
-		this.connectionRepository = connectionRepository;
 		this.userRepository = userRepository;
 	}
 
 	@Override
-	@Transactional(readOnly = true)
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 	public PageResponse<FeedItemDto> getFeed(String scope, int page, int size) {
-		User currentUser = getAuthenticatedUser();
+		User currentUser = userRepository.findByUsernameIgnoreCase(SecurityUtils.currentUsername())
+				.orElseThrow(() -> AppException.notFound("Authenticated user not found"));
 		int safePage = Math.max(0, page);
 		int safeSize = Math.min(Math.max(1, size), 50);
-		int fetchLimit = Math.min((safePage + 1) * safeSize, 250);
-		Pageable topN = PageRequest.of(0, fetchLimit);
-
 		boolean connectionsOnly = "connections".equalsIgnoreCase(scope);
 
-		List<Resource> resources;
-		List<NoteRequest> requests;
-		long totalElements;
-
-		if (connectionsOnly) {
-			List<Long> authorIds = new ArrayList<>(
-					connectionRepository.findConnectedUserIds(currentUser.getId(), ConnectionStatus.ACCEPTED)
-			);
-			authorIds.add(currentUser.getId());
-
-			resources = resourceRepository.findByStatusAndUploaderIdInOrderByCreatedAtDesc(
-					ResourceStatus.ACTIVE, authorIds, topN
-			);
-			requests = noteRequestRepository.findByStatusAndRequesterIdInOrderByCreatedAtDesc(
-					NoteRequestStatus.OPEN, authorIds, topN
-			);
-			totalElements = resourceRepository.countByStatusAndUploaderIdIn(ResourceStatus.ACTIVE, authorIds)
-					+ noteRequestRepository.countByStatusAndRequesterIdIn(NoteRequestStatus.OPEN, authorIds);
-		} else {
-			resources = resourceRepository.findByStatusOrderByCreatedAtDesc(ResourceStatus.ACTIVE, topN);
-			requests = noteRequestRepository.findByStatusOrderByCreatedAtDesc(NoteRequestStatus.OPEN, topN);
-			totalElements = resourceRepository.countByStatus(ResourceStatus.ACTIVE)
-					+ noteRequestRepository.countByStatus(NoteRequestStatus.OPEN);
+		long total = feedRepository.count(currentUser.getId(), connectionsOnly);
+		long offset = (long) safePage * safeSize;
+		List<FeedItemDto> items = List.of();
+		if (offset < total) {
+			var keys = feedRepository.findPage(currentUser.getId(), connectionsOnly, safeSize, offset);
+			items = hydratePage(keys, currentUser);
 		}
-
-		List<Long> resourceIds = resources.stream().map(Resource::getId).toList();
-		Set<Long> unlockedIds = resourceIds.isEmpty()
-				? Collections.emptySet()
-				: resourceAccessRepository.findUnlockedResourceIds(currentUser.getId(), resourceIds);
-
-		List<FeedItemDto> combined = new ArrayList<>(resources.size() + requests.size());
-		for (Resource resource : resources) {
-			boolean unlocked = resource.getUploader().getId().equals(currentUser.getId())
-					|| currentUser.getRole() == Role.ADMIN
-					|| resource.getPointCost() == 0
-					|| unlockedIds.contains(resource.getId());
-			combined.add(FeedItemDto.ofResource(ResourceDto.from(resource, unlocked)));
-		}
-		for (NoteRequest noteRequest : requests) {
-			combined.add(FeedItemDto.ofNoteRequest(NoteRequestDto.from(noteRequest)));
-		}
-
-		combined.sort(Comparator.comparing(FeedItemDto::createdAt).reversed());
-
-		int fromIndex = Math.min(safePage * safeSize, combined.size());
-		int toIndex = Math.min(fromIndex + safeSize, combined.size());
-		List<FeedItemDto> pageItems = combined.subList(fromIndex, toIndex);
-
-		int totalPages = totalElements == 0 ? 0 : (int) Math.ceil((double) totalElements / safeSize);
-		boolean last = safePage >= Math.max(0, totalPages - 1);
-
-		return new PageResponse<>(pageItems, safePage, safeSize, totalElements, totalPages, last);
+		int totalPages = (int) Math.min(Integer.MAX_VALUE, Math.ceilDiv(total, safeSize));
+		return new PageResponse<>(items, safePage, safeSize, total, totalPages, offset + safeSize >= total);
 	}
 
-	private User getAuthenticatedUser() {
-		String username = SecurityUtils.currentUsername();
-		return userRepository.findByUsernameIgnoreCase(username)
-				.orElseThrow(() -> AppException.notFound("Authenticated user not found"));
+	private List<FeedItemDto> hydratePage(List<ItemKey> keys, User currentUser) {
+		List<Long> resourceIds = keys.stream().filter(ItemKey::resource).map(ItemKey::id).toList();
+		List<Long> requestIds = keys.stream().filter(key -> !key.resource()).map(ItemKey::id).toList();
+		Map<ItemKey, FeedItemDto> itemsByKey = new HashMap<>();
+
+		if (!resourceIds.isEmpty()) {
+			Set<Long> unlockedIds = resourceAccessRepository.findUnlockedResourceIds(currentUser.getId(), resourceIds);
+			for (Resource resource : resourceRepository.findByIdIn(resourceIds)) {
+				boolean unlocked = resource.getUploader().getId().equals(currentUser.getId())
+						|| currentUser.getRole() == Role.ADMIN
+						|| resource.getPointCost() == 0
+						|| unlockedIds.contains(resource.getId());
+				itemsByKey.put(new ItemKey(resource.getId(), true), FeedItemDto.ofResource(ResourceDto.from(resource, unlocked)));
+			}
+		}
+		if (!requestIds.isEmpty()) {
+			for (NoteRequest request : noteRequestRepository.findByIdIn(requestIds)) {
+				itemsByKey.put(new ItemKey(request.getId(), false), FeedItemDto.ofNoteRequest(NoteRequestDto.from(request)));
+			}
+		}
+		return keys.stream().map(itemsByKey::get).toList();
 	}
 }

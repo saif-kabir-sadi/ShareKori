@@ -40,17 +40,6 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
 			""")
 	List<Connection> findIncomingPending(@Param("userId") Long userId, @Param("status") ConnectionStatus status);
 
-	@Query("""
-			SELECT CASE
-				WHEN c.requester.id = :userId THEN c.addressee.id
-				ELSE c.requester.id
-			END
-			FROM Connection c
-			WHERE c.status = :status
-			  AND (c.requester.id = :userId OR c.addressee.id = :userId)
-			""")
-	List<Long> findConnectedUserIds(@Param("userId") Long userId, @Param("status") ConnectionStatus status);
-
 	@EntityGraph(attributePaths = {"requester", "addressee"})
 	Optional<Connection> findWithUsersById(Long id);
 }
