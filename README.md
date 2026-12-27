@@ -5,7 +5,7 @@ A social resource-sharing platform where students and learners share notes and s
 ## Core Features
 
 - **Drag-and-Drop Resource Sharing**: Upload PDFs, slides, docs, and images with tags, subjects, and point costs.
-- **Point Economy**: Earn points by signing up, sharing resources, fulfilling note requests, and getting downloads; spend points to permanently unlock and download others' notes.
+- **Point Economy**: Earn 50 points at signup and 20 for each resource upload. A successful paid unlock credits the uploader 5 points and gives the buyer lasting access to the resource. Re-downloads are free. Fulfilling a note request includes the upload reward plus any bounty, which the platform credits to the fulfiller without charging the requester.
 - **Social News Feed & Connections**: Connect with peers, browse a unified feed of shared resources and note requests, and fulfill requests directly.
 - **Role-Based Access (`USER` & `ADMIN`)**: Full admin dashboard to view platform metrics, inspect reports, warn users for vulgar/inappropriate uploads, hide/delete content, and suspend/ban accounts.
 

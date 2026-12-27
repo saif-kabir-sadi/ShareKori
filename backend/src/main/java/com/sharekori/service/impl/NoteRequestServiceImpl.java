@@ -86,8 +86,7 @@ public class NoteRequestServiceImpl implements NoteRequestService {
 			int pointCost
 	) {
 		User fulfiller = getAuthenticatedUser();
-		NoteRequest noteRequest = noteRequestRepository.findWithDetailsById(requestId)
-				.orElseThrow(() -> AppException.notFound("Note request not found"));
+		NoteRequest noteRequest = lockRequest(requestId);
 
 		if (noteRequest.getStatus() != NoteRequestStatus.OPEN) {
 			throw AppException.badRequest("This note request is no longer open");
@@ -126,8 +125,7 @@ public class NoteRequestServiceImpl implements NoteRequestService {
 	@Transactional
 	public NoteRequestDto closeRequest(Long requestId) {
 		User currentUser = getAuthenticatedUser();
-		NoteRequest noteRequest = noteRequestRepository.findWithDetailsById(requestId)
-				.orElseThrow(() -> AppException.notFound("Note request not found"));
+		NoteRequest noteRequest = lockRequest(requestId);
 
 		if (!noteRequest.getRequester().getId().equals(currentUser.getId())) {
 			throw AppException.forbidden("Only the requester can close this note request");
@@ -138,6 +136,11 @@ public class NoteRequestServiceImpl implements NoteRequestService {
 
 		noteRequest.setStatus(NoteRequestStatus.CLOSED);
 		return NoteRequestDto.from(noteRequestRepository.save(noteRequest));
+	}
+
+	private NoteRequest lockRequest(Long requestId) {
+		return noteRequestRepository.findByIdForUpdate(requestId)
+				.orElseThrow(() -> AppException.notFound("Note request not found"));
 	}
 
 	private User getAuthenticatedUser() {
