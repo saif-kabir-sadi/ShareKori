@@ -276,11 +276,14 @@ export default function NoteRequestsPage() {
 
       {data && <ListPagination data={data} label="requests" onPageChange={(page) => setQuery({ ...query, page })} />}
 
-      <FulfillRequestModal
-        noteRequest={fulfillingRequest}
-        onClose={() => setFulfillingRequest(null)}
-        onFulfilled={handleFulfilled}
-      />
+      {fulfillingRequest && (
+        <FulfillRequestModal
+          key={fulfillingRequest.id}
+          noteRequest={fulfillingRequest}
+          onClose={() => setFulfillingRequest(null)}
+          onFulfilled={handleFulfilled}
+        />
+      )}
     </div>
   );
 }

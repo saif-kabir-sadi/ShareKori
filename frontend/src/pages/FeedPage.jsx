@@ -1,94 +1,31 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  ChevronLeft,
-  ChevronRight,
   Coins,
   FileQuestion,
   Sparkles,
   UploadCloud,
 } from 'lucide-react';
-import { getApiErrorMessage } from '../api/client';
-import {
-  deleteResourceApi,
-  downloadResourceApi,
-  unlockResourceApi,
-} from '../api/resourceApi';
 import { fetchFeedApi } from '../api/socialApi';
 import FulfillRequestModal from '../components/FulfillRequestModal';
+import ListPagination from '../components/ListPagination';
 import ReportModal from '../components/ReportModal';
 import ResourceCard from '../components/ResourceCard';
 import { useAuth } from '../context/AuthContext';
+import usePagedQuery from '../hooks/usePagedQuery';
+import useResourceActions from '../hooks/useResourceActions';
 
 export default function FeedPage() {
   const { user, isAdmin, refreshUser } = useAuth();
-  const [scope, setScope] = useState('all');
-  const [page, setPage] = useState(0);
-  const [data, setData] = useState({ items: [], totalPages: 0, totalElements: 0, last: true });
-  const [loading, setLoading] = useState(true);
-  const [busyId, setBusyId] = useState(null);
+  const { query, setQuery, data, error, refresh: loadFeed } = usePagedQuery(
+    fetchFeedApi, { scope: 'all', page: 0, size: 10 }, 'Failed to load feed',
+  );
+  const { scope } = query;
   const [feedback, setFeedback] = useState({ type: '', message: '' });
   const [reportingResource, setReportingResource] = useState(null);
   const [fulfillingRequest, setFulfillingRequest] = useState(null);
 
-  const loadFeed = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await fetchFeedApi({ scope, page, size: 10 });
-      setData(res);
-    } catch (err) {
-      setFeedback({ type: 'error', message: getApiErrorMessage(err, 'Failed to load feed') });
-    } finally {
-      setLoading(false);
-    }
-  }, [scope, page]);
-
-  useEffect(() => {
-    loadFeed();
-  }, [loadFeed]);
-
-  const handleUnlockAndDownload = async (resource) => {
-    if (!window.confirm(`Unlock "${resource.title}" for ${resource.pointCost} points?`)) return;
-    setBusyId(resource.id);
-    setFeedback({ type: '', message: '' });
-    try {
-      await unlockResourceApi(resource.id);
-      await refreshUser();
-      await downloadResourceApi(resource.id, resource.fileName);
-      await loadFeed();
-      setFeedback({ type: 'success', message: `Unlocked "${resource.title}"!` });
-    } catch (err) {
-      setFeedback({ type: 'error', message: getApiErrorMessage(err, 'Failed to unlock resource') });
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const handleDownload = async (resource) => {
-    setBusyId(resource.id);
-    try {
-      await downloadResourceApi(resource.id, resource.fileName);
-      await loadFeed();
-    } catch (err) {
-      setFeedback({ type: 'error', message: getApiErrorMessage(err, 'Download failed') });
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const handleDelete = async (resource) => {
-    if (!window.confirm(`Delete "${resource.title}" permanently?`)) return;
-    setBusyId(resource.id);
-    try {
-      await deleteResourceApi(resource.id);
-      setFeedback({ type: 'success', message: `Deleted "${resource.title}".` });
-      await loadFeed();
-    } catch (err) {
-      setFeedback({ type: 'error', message: getApiErrorMessage(err, 'Delete failed') });
-    } finally {
-      setBusyId(null);
-    }
-  };
+  const { busyId, withAccess, handleUnlockAndDownload, handleDownload, handleDelete } = useResourceActions(loadFeed, setFeedback);
 
   const handleFulfilled = async (fulfilled) => {
     await refreshUser();
@@ -96,7 +33,7 @@ export default function FeedPage() {
       type: 'success',
       message: `Fulfilled "${fulfilled.title}"! Upload + bounty points added to your balance.`,
     });
-    await loadFeed();
+    loadFeed();
   };
 
   return (
@@ -113,10 +50,7 @@ export default function FeedPage() {
           <div className="inline-flex rounded-xl bg-slate-100 p-1">
             <button
               type="button"
-              onClick={() => {
-                setScope('all');
-                setPage(0);
-              }}
+              onClick={() => setQuery({ ...query, scope: 'all', page: 0 })}
               className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
                 scope === 'all' ? 'bg-white text-indigo-600 shadow-xs' : 'text-slate-600 hover:text-slate-900'
               }`}
@@ -125,10 +59,7 @@ export default function FeedPage() {
             </button>
             <button
               type="button"
-              onClick={() => {
-                setScope('connections');
-                setPage(0);
-              }}
+              onClick={() => setQuery({ ...query, scope: 'connections', page: 0 })}
               className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
                 scope === 'connections'
                   ? 'bg-white text-indigo-600 shadow-xs'
@@ -160,7 +91,12 @@ export default function FeedPage() {
         </div>
       )}
 
-      {loading ? (
+      {error ? (
+        <div role="alert" className="flex justify-between gap-3 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-800">
+          {error}
+          <button type="button" onClick={loadFeed} className="font-semibold underline">Retry</button>
+        </div>
+      ) : !data ? (
         <div className="flex justify-center py-12">
           <div className="h-8 w-8 animate-spin rounded-full border-4 border-indigo-600 border-t-transparent" />
         </div>
@@ -177,7 +113,7 @@ export default function FeedPage() {
               return (
                 <ResourceCard
                   key={`res-${item.resource.id}`}
-                  resource={item.resource}
+                  resource={withAccess(item.resource)}
                   currentUserId={user?.id}
                   isAdmin={isAdmin}
                   busyId={busyId}
@@ -250,41 +186,25 @@ export default function FeedPage() {
         </div>
       )}
 
-      {data.totalPages > 1 && (
-        <div className="flex items-center justify-center gap-3 pt-2">
-          <button
-            type="button"
-            disabled={page === 0}
-            onClick={() => setPage((p) => Math.max(0, p - 1))}
-            className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-          >
-            <ChevronLeft className="h-4 w-4" /> Prev
-          </button>
-          <span className="text-xs font-medium text-slate-600">
-            Page {page + 1} of {data.totalPages}
-          </span>
-          <button
-            type="button"
-            disabled={data.last}
-            onClick={() => setPage((p) => p + 1)}
-            className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-          >
-            Next <ChevronRight className="h-4 w-4" />
-          </button>
-        </div>
+      {data && <ListPagination data={data} label="posts" onPageChange={(page) => setQuery({ ...query, page })} />}
+
+      {reportingResource && (
+        <ReportModal
+          key={reportingResource.id}
+          resource={reportingResource}
+          onClose={() => setReportingResource(null)}
+          onReported={(msg) => setFeedback({ type: 'success', message: msg })}
+        />
       )}
 
-      <ReportModal
-        resource={reportingResource}
-        onClose={() => setReportingResource(null)}
-        onReported={(msg) => setFeedback({ type: 'success', message: msg })}
-      />
-
-      <FulfillRequestModal
-        noteRequest={fulfillingRequest}
-        onClose={() => setFulfillingRequest(null)}
-        onFulfilled={handleFulfilled}
-      />
+      {fulfillingRequest && (
+        <FulfillRequestModal
+          key={fulfillingRequest.id}
+          noteRequest={fulfillingRequest}
+          onClose={() => setFulfillingRequest(null)}
+          onFulfilled={handleFulfilled}
+        />
+      )}
     </div>
   );
 }

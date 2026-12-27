@@ -3,11 +3,6 @@ import { useParams } from 'react-router-dom';
 import { Coins, UserCheck, UserPlus } from 'lucide-react';
 import { getApiErrorMessage } from '../api/client';
 import {
-  deleteResourceApi,
-  downloadResourceApi,
-  unlockResourceApi,
-} from '../api/resourceApi';
-import {
   acceptConnectionApi,
   fetchUserProfileApi,
   fetchUserResourcesApi,
@@ -18,6 +13,7 @@ import ResourceCard from '../components/ResourceCard';
 import ListPagination from '../components/ListPagination';
 import { useAuth } from '../context/AuthContext';
 import usePagedQuery from '../hooks/usePagedQuery';
+import useResourceActions from '../hooks/useResourceActions';
 
 export default function UserProfilePage() {
   const { id } = useParams();
@@ -25,7 +21,7 @@ export default function UserProfilePage() {
 }
 
 function UserProfile({ id }) {
-  const { user, isAdmin, refreshUser } = useAuth();
+  const { user, isAdmin } = useAuth();
   const [profile, setProfile] = useState(null);
   const [profileError, setProfileError] = useState('');
   const [profileVersion, setProfileVersion] = useState(0);
@@ -33,7 +29,6 @@ function UserProfile({ id }) {
   const { query, setQuery, data, error: resourcesError, refresh: refreshResources } = usePagedQuery(
     loadResources, { page: 0, size: 20 }, 'Failed to load shared resources',
   );
-  const [busyId, setBusyId] = useState(null);
   const [reportingResource, setReportingResource] = useState(null);
   const [feedback, setFeedback] = useState({ type: '', message: '' });
 
@@ -74,45 +69,10 @@ function UserProfile({ id }) {
     }
   };
 
-  const handleUnlockAndDownload = async (resource) => {
-    if (!window.confirm(`Unlock "${resource.title}" for ${resource.pointCost} points?`)) return;
-    setBusyId(resource.id);
-    try {
-      await unlockResourceApi(resource.id);
-      await refreshUser();
-      await downloadResourceApi(resource.id, resource.fileName);
-      refreshResources();
-    } catch (err) {
-      setFeedback({ type: 'error', message: getApiErrorMessage(err, 'Unlock failed') });
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const handleDownload = async (resource) => {
-    setBusyId(resource.id);
-    try {
-      await downloadResourceApi(resource.id, resource.fileName);
-      refreshResources();
-    } catch (err) {
-      setFeedback({ type: 'error', message: getApiErrorMessage(err, 'Download failed') });
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const handleDelete = async (resource) => {
-    if (!window.confirm(`Delete "${resource.title}" permanently?`)) return;
-    setBusyId(resource.id);
-    try {
-      await deleteResourceApi(resource.id);
-      refreshResources();
-    } catch (err) {
-      setFeedback({ type: 'error', message: getApiErrorMessage(err, 'Delete failed') });
-    } finally {
-      setBusyId(null);
-    }
-  };
+  const { busyId, withAccess, handleUnlockAndDownload, handleDownload, handleDelete } = useResourceActions(() => {
+    refreshResources();
+    refreshProfile();
+  }, setFeedback);
 
   if (!profile && !profileError) {
     return (
@@ -209,7 +169,7 @@ function UserProfile({ id }) {
             {data.items.map((resource) => (
               <ResourceCard
                 key={resource.id}
-                resource={resource}
+                resource={withAccess(resource)}
                 currentUserId={user?.id}
                 isAdmin={isAdmin}
                 busyId={busyId}
@@ -224,11 +184,14 @@ function UserProfile({ id }) {
         {data && <ListPagination data={data} label="resources" onPageChange={(page) => setQuery({ ...query, page })} />}
       </div>
 
-      <ReportModal
-        resource={reportingResource}
-        onClose={() => setReportingResource(null)}
-        onReported={(msg) => setFeedback({ type: 'success', message: msg })}
-      />
+      {reportingResource && (
+        <ReportModal
+          key={reportingResource.id}
+          resource={reportingResource}
+          onClose={() => setReportingResource(null)}
+          onReported={(msg) => setFeedback({ type: 'success', message: msg })}
+        />
+      )}
     </div>
   );
 }

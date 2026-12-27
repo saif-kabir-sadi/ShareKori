@@ -13,11 +13,11 @@ export async function uploadResourceApi(formData, onUploadProgress) {
   return data.data;
 }
 
-export async function searchResourcesApi({ q = '', subject = '', page = 0, size = 12 } = {}) {
+export async function searchResourcesApi({ q = '', subject = '', page = 0, size = 12 } = {}, signal) {
   const params = { page, size };
   if (q.trim()) params.q = q.trim();
   if (subject.trim()) params.subject = subject.trim();
-  const { data } = await apiClient.get('/resources', { params });
+  const { data } = await apiClient.get('/resources', { params, signal });
   return data.data;
 }
 

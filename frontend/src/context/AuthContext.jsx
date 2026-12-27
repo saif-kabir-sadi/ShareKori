@@ -78,6 +78,10 @@ export function AuthProvider({ children }) {
     return updated;
   };
 
+  const updatePointsBalance = (userId, points) => {
+    setUser((current) => current?.id === userId ? { ...current, points } : current);
+  };
+
   const unacknowledgedWarnings = warnings.filter((w) => !w.acknowledged);
 
   return (
@@ -92,6 +96,7 @@ export function AuthProvider({ children }) {
         register,
         logout,
         refreshUser,
+        updatePointsBalance,
         refreshWarnings,
         acknowledgeWarning,
       }}

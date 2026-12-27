@@ -16,6 +16,7 @@ export default function ResourceCard({
   const isFree = resource.pointCost === 0;
   const canDownload = isOwner || isAdmin || isFree || resource.unlockedByCurrentUser;
   const isBusy = busyId === resource.id;
+  const actionsDisabled = busyId != null;
 
   return (
     <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-indigo-200 hover:shadow-sm">
@@ -86,7 +87,7 @@ export default function ResourceCard({
           {canDownload ? (
             <button
               type="button"
-              disabled={isBusy}
+              disabled={actionsDisabled}
               onClick={() => onDownload(resource)}
               className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-60"
             >
@@ -96,7 +97,7 @@ export default function ResourceCard({
           ) : (
             <button
               type="button"
-              disabled={isBusy}
+              disabled={actionsDisabled}
               onClick={() => onUnlockAndDownload(resource)}
               className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-amber-700 disabled:opacity-60"
             >
@@ -119,7 +120,7 @@ export default function ResourceCard({
           {(isOwner || isAdmin) && onDelete && (
             <button
               type="button"
-              disabled={isBusy}
+              disabled={actionsDisabled}
               onClick={() => onDelete(resource)}
               title="Delete resource"
               className="rounded-xl border border-slate-200 p-2 text-slate-500 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
