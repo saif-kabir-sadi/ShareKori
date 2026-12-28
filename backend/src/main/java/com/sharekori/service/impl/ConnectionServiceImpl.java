@@ -52,7 +52,7 @@ public class ConnectionServiceImpl implements ConnectionService {
 	@Transactional(readOnly = true)
 	public PageResponse<UserProfileDto> discoverUsers(String query, Pageable pageable) {
 		User currentUser = getAuthenticatedUser();
-		String cleanQuery = (query != null && !query.isBlank()) ? query.trim() : null;
+		String cleanQuery = (query != null && !query.isBlank()) ? query.trim() : "";
 
 		Page<UserProfileDto> page = userRepository
 				.discoverUsers(currentUser.getId(), AccountStatus.BANNED, cleanQuery, pageable)

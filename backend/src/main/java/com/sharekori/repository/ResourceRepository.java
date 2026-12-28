@@ -23,8 +23,8 @@ public interface ResourceRepository extends JpaRepository<Resource, Long> {
 	@Query("""
 			SELECT r FROM Resource r
 			WHERE r.status = :status
-			  AND (:subject IS NULL OR LOWER(r.subject) = LOWER(:subject))
-			  AND (:query IS NULL OR LOWER(r.title) LIKE LOWER(CONCAT('%', :query, '%'))
+			  AND (:subject = '' OR LOWER(r.subject) = LOWER(:subject))
+			  AND (:query = '' OR LOWER(r.title) LIKE LOWER(CONCAT('%', :query, '%'))
 			       OR LOWER(COALESCE(r.description, '')) LIKE LOWER(CONCAT('%', :query, '%'))
 			       OR LOWER(COALESCE(r.tags, '')) LIKE LOWER(CONCAT('%', :query, '%')))
 			ORDER BY r.createdAt DESC
@@ -55,7 +55,7 @@ public interface ResourceRepository extends JpaRepository<Resource, Long> {
 	@Query("""
 			SELECT r FROM Resource r
 			WHERE (:status IS NULL OR r.status = :status)
-			  AND (:query IS NULL OR LOWER(r.title) LIKE LOWER(CONCAT('%', :query, '%'))
+			  AND (:query = '' OR LOWER(r.title) LIKE LOWER(CONCAT('%', :query, '%'))
 			       OR LOWER(r.subject) LIKE LOWER(CONCAT('%', :query, '%')))
 			ORDER BY r.createdAt DESC, r.id DESC
 			""")

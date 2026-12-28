@@ -38,7 +38,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
 			SELECT u FROM User u
 			WHERE u.id <> :currentUserId
 			  AND u.status <> :excludedStatus
-			  AND (:query IS NULL OR LOWER(u.username) LIKE LOWER(CONCAT('%', :query, '%'))
+			  AND (:query = '' OR LOWER(u.username) LIKE LOWER(CONCAT('%', :query, '%'))
 			       OR LOWER(u.fullName) LIKE LOWER(CONCAT('%', :query, '%')))
 			ORDER BY u.createdAt DESC, u.id DESC
 			""")
@@ -51,7 +51,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
 	@Query("""
 			SELECT u FROM User u
-			WHERE (:query IS NULL OR LOWER(u.username) LIKE LOWER(CONCAT('%', :query, '%'))
+			WHERE (:query = '' OR LOWER(u.username) LIKE LOWER(CONCAT('%', :query, '%'))
 			   OR LOWER(u.email) LIKE LOWER(CONCAT('%', :query, '%'))
 			   OR LOWER(u.fullName) LIKE LOWER(CONCAT('%', :query, '%')))
 			ORDER BY u.createdAt DESC, u.id DESC

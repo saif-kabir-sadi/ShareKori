@@ -130,6 +130,11 @@ class ResourceIntegrationTests {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.items[0].unlockedByCurrentUser").value(true))
 				.andExpect(jsonPath("$.data.items[0].downloadCount").value(1));
+		mockMvc.perform(get("/api/resources")
+						.param("subject", " operating systems ")
+						.header("Authorization", "Bearer " + buyerToken))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.items[*].title", org.hamcrest.Matchers.hasItem("OS Lecture 1 Notes")));
 
 		// Non-owner cannot delete
 		mockMvc.perform(delete("/api/resources/" + resourceId)

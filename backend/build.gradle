@@ -37,4 +37,5 @@ dependencies {
 
 tasks.named('test') {
 	useJUnitPlatform()
+	inputs.property('testDatabaseUrl', providers.environmentVariable('SHAREKORI_TEST_DB_URL').orElse(''))
 }

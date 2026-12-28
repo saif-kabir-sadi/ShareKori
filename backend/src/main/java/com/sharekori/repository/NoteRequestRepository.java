@@ -23,7 +23,7 @@ public interface NoteRequestRepository extends JpaRepository<NoteRequest, Long> 
 	@Query("""
 			SELECT nr FROM NoteRequest nr
 			WHERE (:status IS NULL OR nr.status = :status)
-			  AND (:subject IS NULL OR LOWER(nr.subject) = LOWER(:subject))
+			  AND (:subject = '' OR LOWER(nr.subject) = LOWER(:subject))
 			ORDER BY nr.createdAt DESC, nr.id DESC
 			""")
 	Page<NoteRequest> findRequests(

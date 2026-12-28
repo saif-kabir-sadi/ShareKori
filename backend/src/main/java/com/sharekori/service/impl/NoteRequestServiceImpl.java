@@ -67,7 +67,7 @@ public class NoteRequestServiceImpl implements NoteRequestService {
 	@Override
 	@Transactional(readOnly = true)
 	public PageResponse<NoteRequestDto> listRequests(NoteRequestStatus status, String subject, Pageable pageable) {
-		String cleanSubject = (subject != null && !subject.isBlank()) ? subject.trim() : null;
+		String cleanSubject = (subject != null && !subject.isBlank()) ? subject.trim() : "";
 		Page<NoteRequestDto> page = noteRequestRepository
 				.findRequests(status, cleanSubject, pageable)
 				.map(NoteRequestDto::from);

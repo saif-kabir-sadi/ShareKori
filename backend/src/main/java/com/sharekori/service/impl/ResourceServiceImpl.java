@@ -125,8 +125,8 @@ public class ResourceServiceImpl implements ResourceService {
 	@Transactional(readOnly = true)
 	public PageResponse<ResourceDto> searchResources(String subject, String query, Pageable pageable) {
 		User currentUser = getAuthenticatedUser();
-		String cleanSubject = (subject != null && !subject.isBlank()) ? subject.trim() : null;
-		String cleanQuery = (query != null && !query.isBlank()) ? query.trim() : null;
+		String cleanSubject = (subject != null && !subject.isBlank()) ? subject.trim() : "";
+		String cleanQuery = (query != null && !query.isBlank()) ? query.trim() : "";
 
 		Page<Resource> page = resourceRepository.searchActiveResources(
 				ResourceStatus.ACTIVE,

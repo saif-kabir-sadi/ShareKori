@@ -92,7 +92,7 @@ public class AdminServiceImpl implements AdminService {
 	@Override
 	@Transactional(readOnly = true)
 	public PageResponse<UserDto> listUsers(String query, Pageable pageable) {
-		String cleanQuery = (query != null && !query.isBlank()) ? query.trim() : null;
+		String cleanQuery = (query != null && !query.isBlank()) ? query.trim() : "";
 		Page<UserDto> page = userRepository.searchAllUsers(cleanQuery, pageable).map(UserDto::from);
 		return PageResponse.from(page);
 	}
@@ -135,7 +135,7 @@ public class AdminServiceImpl implements AdminService {
 	@Override
 	@Transactional(readOnly = true)
 	public PageResponse<ResourceDto> listResources(ResourceStatus status, String query, Pageable pageable) {
-		String cleanQuery = (query != null && !query.isBlank()) ? query.trim() : null;
+		String cleanQuery = (query != null && !query.isBlank()) ? query.trim() : "";
 		Page<ResourceDto> page = resourceRepository.findAdminResources(status, cleanQuery, pageable)
 				.map(r -> ResourceDto.from(r, true));
 		return PageResponse.from(page);
