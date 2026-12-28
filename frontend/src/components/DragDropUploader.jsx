@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { FileText, UploadCloud, X } from 'lucide-react';
+import { formatFileSize } from '../utils/formatFileSize';
 
 const ALLOWED_EXTENSIONS = new Set([
   'pdf',
@@ -15,13 +16,6 @@ const ALLOWED_EXTENSIONS = new Set([
   'zip',
 ]);
 const MAX_FILE_SIZE_BYTES = 25 * 1024 * 1024;
-
-export function formatFileSize(bytes) {
-  if (!bytes && bytes !== 0) return '0 B';
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
 
 export default function DragDropUploader({
   file,

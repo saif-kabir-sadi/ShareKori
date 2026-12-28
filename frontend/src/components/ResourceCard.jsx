@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { Download, FileText, Flag, Lock, Trash2, Unlock } from 'lucide-react';
-import { formatFileSize } from './DragDropUploader';
+import { formatFileSize } from '../utils/formatFileSize';
 
 export default function ResourceCard({
   resource,

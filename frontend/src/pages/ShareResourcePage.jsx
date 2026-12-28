@@ -4,7 +4,7 @@ import { CheckCircle2, Sparkles } from 'lucide-react';
 import { getApiErrorMessage } from '../api/client';
 import { uploadResourceApi } from '../api/resourceApi';
 import DragDropUploader from '../components/DragDropUploader';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/authState';
 
 export default function ShareResourcePage() {
   const { refreshUser } = useAuth();

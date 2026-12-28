@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Share2 } from 'lucide-react';
 import { getApiErrorMessage } from '../api/client';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/authState';
 
 export default function RegisterPage() {
   const { register } = useAuth();

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   acknowledgeWarningApi,
   fetchMeApi,
@@ -7,7 +7,26 @@ import {
   registerApi,
 } from '../api/authApi';
 
-const AuthContext = createContext(null);
+import { AuthContext } from './authState';
+
+async function loadWarnings() {
+  try {
+    return (await fetchMyWarningsApi()) || [];
+  } catch {
+    return [];
+  }
+}
+
+async function loadSession() {
+  const token = localStorage.getItem('sharekori_token');
+  if (!token) return { token, user: null, warnings: [] };
+  try {
+    const user = await fetchMeApi();
+    return { token, user, warnings: await loadWarnings() };
+  } catch {
+    return { token, user: null, warnings: [], invalid: true };
+  }
+}
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
@@ -15,40 +34,31 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true);
 
   const refreshWarnings = useCallback(async () => {
-    try {
-      const list = await fetchMyWarningsApi();
-      setWarnings(list || []);
-    } catch {
-      setWarnings([]);
-    }
+    const token = localStorage.getItem('sharekori_token');
+    const list = await loadWarnings();
+    if (localStorage.getItem('sharekori_token') === token) setWarnings(list);
   }, []);
 
-  const refreshUser = useCallback(async () => {
-    const token = localStorage.getItem('sharekori_token');
-    if (!token) {
-      setUser(null);
-      setWarnings([]);
-      setLoading(false);
-      return null;
-    }
-    try {
-      const profile = await fetchMeApi();
-      setUser(profile);
-      await refreshWarnings();
-      return profile;
-    } catch {
-      localStorage.removeItem('sharekori_token');
-      setUser(null);
-      setWarnings([]);
-      return null;
-    } finally {
-      setLoading(false);
-    }
-  }, [refreshWarnings]);
+  const applySession = useCallback((session) => {
+    setLoading(false);
+    if (session.token !== localStorage.getItem('sharekori_token')) return null;
+    if (session.invalid) localStorage.removeItem('sharekori_token');
+    setUser(session.user);
+    setWarnings(session.warnings);
+    return session.user;
+  }, []);
+
+  const refreshUser = useCallback(() => loadSession().then(applySession), [applySession]);
 
   useEffect(() => {
-    refreshUser();
-  }, [refreshUser]);
+    let active = true;
+    loadSession().then((session) => {
+      if (active) applySession(session);
+    });
+    return () => {
+      active = false;
+    };
+  }, [applySession]);
 
   const login = async (credentials) => {
     const res = await loginApi(credentials);
@@ -104,12 +114,4 @@ export function AuthProvider({ children }) {
       {children}
     </AuthContext.Provider>
   );
-}
-
-export function useAuth() {
-  const ctx = useContext(AuthContext);
-  if (!ctx) {
-    throw new Error('useAuth must be used inside AuthProvider');
-  }
-  return ctx;
 }

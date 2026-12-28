@@ -4,7 +4,7 @@ import { getApiErrorMessage } from '../api/client';
 import { downloadResourceApi } from '../api/resourceApi';
 import usePagedQuery from '../hooks/usePagedQuery';
 import ListPagination from './ListPagination';
-import { formatFileSize } from './DragDropUploader';
+import { formatFileSize } from '../utils/formatFileSize';
 
 const actionClass = 'rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50';
 const statusClass = {

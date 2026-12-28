@@ -62,7 +62,7 @@ export async function deleteResourceApi(resourceId) {
   await apiClient.delete(`/resources/${resourceId}`);
 }
 
-export async function fetchPointHistoryApi({ page = 0, size = 20 } = {}) {
-  const { data } = await apiClient.get('/points/history', { params: { page, size } });
+export async function fetchPointHistoryApi({ page = 0, size = 20 } = {}, signal) {
+  const { data } = await apiClient.get('/points/history', { params: { page, size }, signal });
   return data.data;
 }

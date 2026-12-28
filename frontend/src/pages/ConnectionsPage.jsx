@@ -11,7 +11,7 @@ import {
   removeConnectionApi,
   sendConnectionRequestApi,
 } from '../api/socialApi';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/authState';
 import ListPagination from '../components/ListPagination';
 import usePagedQuery from '../hooks/usePagedQuery';
 

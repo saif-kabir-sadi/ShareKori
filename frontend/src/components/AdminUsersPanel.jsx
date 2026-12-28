@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { fetchAdminUsersApi, updateAdminUserStatusApi, warnAdminUserApi } from '../api/adminApi';
 import { getApiErrorMessage } from '../api/client';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/authState';
 import usePagedQuery from '../hooks/usePagedQuery';
 import ListPagination from './ListPagination';
 

@@ -9,7 +9,7 @@ import {
 } from '../api/socialApi';
 import FulfillRequestModal from '../components/FulfillRequestModal';
 import ListPagination from '../components/ListPagination';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/authState';
 import usePagedQuery from '../hooks/usePagedQuery';
 
 export default function NoteRequestsPage() {

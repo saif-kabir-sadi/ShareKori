@@ -1,33 +1,14 @@
-import { useEffect, useState } from 'react';
-import { ArrowDownLeft, ArrowUpRight, ChevronLeft, ChevronRight, Coins } from 'lucide-react';
-import { getApiErrorMessage } from '../api/client';
+import { ArrowDownLeft, ArrowUpRight, Coins } from 'lucide-react';
 import { fetchPointHistoryApi } from '../api/resourceApi';
-import { useAuth } from '../context/AuthContext';
+import ListPagination from '../components/ListPagination';
+import { useAuth } from '../context/authState';
+import usePagedQuery from '../hooks/usePagedQuery';
 
 export default function PointHistoryPage() {
   const { user } = useAuth();
-  const [page, setPage] = useState(0);
-  const [data, setData] = useState({ items: [], totalPages: 0, totalElements: 0, last: true });
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    fetchPointHistoryApi({ page, size: 15 })
-      .then((res) => {
-        if (active) setData(res);
-      })
-      .catch((err) => {
-        if (active) setError(getApiErrorMessage(err, 'Failed to load point history'));
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [page]);
+  const { query, setQuery, data, error, refresh } = usePagedQuery(
+    fetchPointHistoryApi, { page: 0, size: 15 }, 'Failed to load point history',
+  );
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
@@ -47,14 +28,13 @@ export default function PointHistoryPage() {
         </div>
       </div>
 
-      {error && (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-          {error}
-        </div>
-      )}
-
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-        {loading ? (
+        {error ? (
+          <div role="alert" className="flex justify-between gap-3 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+            {error}
+            <button type="button" onClick={refresh} className="font-semibold underline">Retry</button>
+          </div>
+        ) : !data ? (
           <div className="flex justify-center py-12">
             <div className="h-8 w-8 animate-spin rounded-full border-4 border-indigo-600 border-t-transparent" />
           </div>
@@ -103,29 +83,7 @@ export default function PointHistoryPage() {
         )}
       </div>
 
-      {data.totalPages > 1 && (
-        <div className="flex items-center justify-center gap-3">
-          <button
-            type="button"
-            disabled={page === 0}
-            onClick={() => setPage((p) => Math.max(0, p - 1))}
-            className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-          >
-            <ChevronLeft className="h-4 w-4" /> Prev
-          </button>
-          <span className="text-xs font-medium text-slate-600">
-            Page {page + 1} of {data.totalPages}
-          </span>
-          <button
-            type="button"
-            disabled={data.last}
-            onClick={() => setPage((p) => p + 1)}
-            className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-          >
-            Next <ChevronRight className="h-4 w-4" />
-          </button>
-        </div>
-      )}
+      {data && <ListPagination data={data} label="transactions" onPageChange={(page) => setQuery({ ...query, page })} />}
     </div>
   );
 }

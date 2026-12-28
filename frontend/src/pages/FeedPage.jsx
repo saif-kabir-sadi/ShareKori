@@ -11,7 +11,7 @@ import FulfillRequestModal from '../components/FulfillRequestModal';
 import ListPagination from '../components/ListPagination';
 import ReportModal from '../components/ReportModal';
 import ResourceCard from '../components/ResourceCard';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/authState';
 import usePagedQuery from '../hooks/usePagedQuery';
 import useResourceActions from '../hooks/useResourceActions';
 

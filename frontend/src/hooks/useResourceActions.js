@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { getApiErrorMessage } from '../api/client';
 import { deleteResourceApi, downloadResourceApi, unlockResourceApi } from '../api/resourceApi';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/authState';
 
 export default function useResourceActions(refresh, setFeedback) {
   const { user, updatePointsBalance } = useAuth();

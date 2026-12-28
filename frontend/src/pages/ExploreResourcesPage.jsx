@@ -3,7 +3,7 @@ import { Search } from 'lucide-react';
 import { searchResourcesApi } from '../api/resourceApi';
 import ListPagination from '../components/ListPagination';
 import ResourceCard from '../components/ResourceCard';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/authState';
 import usePagedQuery from '../hooks/usePagedQuery';
 import useResourceActions from '../hooks/useResourceActions';
 
