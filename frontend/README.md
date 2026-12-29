@@ -1,16 +1,24 @@
-# React + Vite
+# ShareKori frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Start PostgreSQL and the backend using the [root setup guide](../README.md#local-setup-on-windows). The frontend uses Node.js 22.12 or later with npm.
 
-Currently, two official plugins are available:
+From the `frontend` directory in PowerShell:
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```powershell
+Copy-Item .env.example .env
+npm.cmd ci
+npm.cmd run dev -- --strictPort
+```
 
-## React Compiler
+Open [http://localhost:5173](http://localhost:5173). `.env.example` sets `VITE_API_BASE_URL=http://localhost:8080/api`. Set a different API URL in `.env` before starting Vite or building. The frontend origin must appear in the backend's `CORS_ALLOWED_ORIGINS` setting.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Run checks and build the static bundle:
 
-## Expanding the Oxlint configuration
+```powershell
+npm.cmd run lint
+npm.cmd run build
+```
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+To check the built bundle locally, stop the development server and run `npm.cmd run preview -- --port 5173 --strictPort`. The preview uses the same origin and API URL baked into `dist/`. For a static deployment, serve `dist/` and configure a fallback to `index.html` for app routes such as `/admin`.
+
+See the [demo walkthrough](../README.md#demo-walkthrough) for the student and admin flows.

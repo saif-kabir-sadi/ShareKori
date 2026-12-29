@@ -94,6 +94,59 @@ It should return `UP`.
 | `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_FULL_NAME`, `ADMIN_PASSWORD` | Identity and password for the first admin |
 | `JPA_DDL_AUTO` | `update` for local development |
 
+### 4. Start the frontend
+
+Open a second PowerShell window at the checkout root while the backend is running.
+
+```powershell
+Set-Location .\frontend
+Copy-Item .env.example .env
+npm.cmd ci
+npm.cmd run dev -- --strictPort
+```
+
+Open [http://localhost:5173](http://localhost:5173). The example `.env` points to `http://localhost:8080/api`. If you change the backend port, update `VITE_API_BASE_URL` in `.env` and restart Vite. If you change the frontend origin, set `CORS_ALLOWED_ORIGINS` in the backend terminal and restart the backend as well.
+
+Sign in with `sharekori_admin` and the admin password chosen in step 3. Open **Admin Dashboard** in the sidebar or visit [http://localhost:5173/admin](http://localhost:5173/admin). The dashboard shows platform totals, recent activity, the reports queue, and the Users and Resources sections. Use **Register** for regular student accounts.
+
+## Demo walkthrough
+
+Use two student accounts and the seeded admin on your local instance.
+
+1. Register student A and share a small UTF-8 `.txt` file with a 15-point cost. Student A should have 70 points after uploading.
+2. Register student B, find the file in **Explore Notes**, and unlock it. Student B should have 35 points and can download it again for free. Student A receives a 5-point royalty.
+3. As student B, send a connection request from **Connections** → **Discover People**. Accept it as student A, then confirm that the post appears under **My Connections** in the feed.
+4. As student A, post a note request with a 15-point bounty. Fulfill it as student B by uploading a file. Student B receives 20 upload points and the 15-point bounty.
+5. As student B, report the original resource from the **News Feed**. Sign in as admin, open the pending report under **Reports Queue**, and select **Warn Uploader & Hide Resource**. The file should leave the student feed and search. Sign in as student A and acknowledge the warning.
+
+## Tests and builds
+
+In a PowerShell window at the checkout root, run the backend integration tests on H2 and build the executable JAR.
+
+```powershell
+Set-Location .\backend
+.\gradlew.bat test bootJar
+```
+
+The executable JAR is in `backend/build/libs/`. For the PostgreSQL integration suite, use a separate disposable database. The test profile creates and drops its tables. After creating `sharekori_test` with `CREATE DATABASE sharekori_test OWNER sharekori;`, run the following from `backend` with the application role's password.
+
+```powershell
+$env:SHAREKORI_TEST_DB_URL = 'jdbc:postgresql://localhost:5432/sharekori_test'
+$env:SHAREKORI_TEST_DB_DRIVER = 'org.postgresql.Driver'
+$env:SHAREKORI_TEST_DB_USERNAME = 'sharekori'
+$env:SHAREKORI_TEST_DB_PASSWORD = [System.Net.NetworkCredential]::new('', (Read-Host 'Test database password' -AsSecureString)).Password
+.\gradlew.bat test
+```
+
+From the checkout's `frontend` directory, run the frontend checks.
+
+```powershell
+npm.cmd run lint
+npm.cmd run build
+```
+
+Vite writes the production bundle to `frontend/dist/` and uses the API URL configured at build time. See [frontend/README.md](frontend/README.md) for the frontend commands and local build preview.
+
 ## Project Structure
 
 ```text
